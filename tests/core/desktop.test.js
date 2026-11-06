@@ -90,11 +90,11 @@ test('закон (ревью №17): окно трогает только выд
   }
   assert.throws(() => g.file(42), /not-allowed/);
   assert.equal(g.outDir(null), null);
-  assert.equal(g.outDir('/home/u/out/'), '/home/u/out');
+  assert.equal(g.outDir('/home/u/out/'), path.resolve('/home/u/out'));
   assert.throws(() => g.outDir('/home/u/.config/autostart'), /not-allowed/);
   assert.throws(() => g.result('/home/u/a.mp4'), /not-allowed/);
   g.allowResult('/home/u/a.webm');
-  assert.equal(g.result('/home/u/a.webm'), '/home/u/a.webm');
+  assert.equal(g.result('/home/u/a.webm'), path.resolve('/home/u/a.webm'));
   for (const bad of ['../x', 'desktop', 'mp4/../../x', '', null, '__proto__', 'constructor']) assert.throws(() => checkTarget(bad), /bad-target/);
   for (const good of ['mp4', 'tar.gz', '3mf', 'gcode']) assert.equal(checkTarget(good), good);
   assert.equal(checkTag('nes'), 'nes');
