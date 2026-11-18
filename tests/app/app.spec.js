@@ -13,7 +13,7 @@ test('ПК: стартует со стартового экрана (лента 
   // окно в тестах показано без фокуса и полностью прозрачным (рисовать нужно, видеть - нет)
   expect(await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; return [w.getOpacity(), w.isFocused()]; })).toEqual([0, false]);
   await page.click('#menuHelp');
-  await expect(page.locator('#helpDlg .help-body section')).toHaveCount(13);
+  await expect(page.locator('#helpDlg .help-body section')).toHaveCount(15);
   await page.keyboard.press('Escape');
   await page.click('#menuStart');
   await expect(page.locator('#menu')).toBeHidden();
@@ -150,12 +150,22 @@ test('ПК, ревью №6: текст в 3D кладётся в «Докуме
   await addPaths(page, [path.join(dir, 'clip.mp4'), path.join(dir, 'short.mp4')]);
   await page.locator('#queue .job').nth(1).click({ position: { x: 10, y: 10 } });
   await page.locator('#queue .job').nth(2).click({ position: { x: 10, y: 10 }, modifiers: ['Control'] });
+  // склейка с 18.11 - в видеоредакторе: результат «clip-edit.mp4» рядом с первым клипом
   await page.click('#toolsBtn');
   await page.click('#toolJoin');
+  await page.waitForFunction(() => window.formatboxApp.editor.project.video.length === 2);
+  await page.click('#edExport');
+  await page.waitForFunction(() => document.querySelector('#editorRoot').dataset.exportName, null, { timeout: 170000 });
+  const out = await page.evaluate(() => document.querySelector('#editorRoot').dataset.exportName);
+  expect(out).toBe('clip-edit.mp4');
+  expect(fs.statSync(path.join(dir, out)).size).toBeGreaterThan(1000);
+  // «до N МБ» у обычного файла
+  await page.click('#tabConvert');
+  await page.locator('#queue .job').nth(1).click({ position: { x: 10, y: 10 } });
+  await setOpt(page, 'to', 'mp4');
   await setOpt(page, 'maxMb', 0.05);
   jobs = await runSelected(page);
-  const joined = jobs.at(-1);
-  expect(joined.state, joined.error).toBe('done');
-  expect(fs.statSync(path.join(dir, joined.result.name)).size).toBeLessThanOrEqual(0.05 * 1024 * 1024);
+  expect(jobs[1].state, jobs[1].error).toBe('done');
+  expect(fs.statSync(path.join(dir, jobs[1].result.name)).size).toBeLessThanOrEqual(0.05 * 1024 * 1024);
   await app.close();
 });

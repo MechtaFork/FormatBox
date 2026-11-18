@@ -129,16 +129,19 @@ export function createEditor(root, { app, t, toast }) {
   async function addFiles(list) {
     let p = P();
     for (const item of list) {
-      let file = item instanceof File ? item : item.src?.file;
-      // ПК: файл из окна выбора - путь; читаем его в память, как в браузере
-      if (!file && (item.path || item.src?.path)) {
-        try { file = new File([await app.platform.read({ src: { path: item.path || item.src.path } })], item.name); } catch { file = null; }
+      let file = item instanceof File ? item : item.file || item.src?.file;
+      // ПК: у файла есть путь (результат кладётся рядом с первым клипом); файл из окна выбора - только путь, читаем его
+      let srcPath = item.path || item.src?.path || null;
+      if (!srcPath && file && app.platform.desktop && window.formatbox?.pathFor) { try { srcPath = window.formatbox.pathFor(file) || null; } catch { srcPath = null; } }
+      if (!file && srcPath) {
+        try { file = new File([await app.platform.read({ src: { path: srcPath } })], item.name); } catch { file = null; }
       }
       if (!file) continue;
       const kind = kindOfFile(file);
       const missing = T.missingSources(p).includes(file.name);
       try {
         const key = await loadMedia(file, kind);
+        media.get(key).path = srcPath;
         if (missing) { p = T.attachSource(p, file.name, key); continue; }
         if (kind === 'audio') p = T.addAudio(p, { src: key, name: file.name, dur: media.get(key).dur, start: 0 });
         else p = T.addClip(p, { src: key, name: file.name, kind, dur: media.get(key).dur });
@@ -497,13 +500,19 @@ export function createEditor(root, { app, t, toast }) {
       for (const [i, x] of p.text.entries()) { const name = `tx${i}.png`; files.push({ name, bytes: await textPng(x) }); names.text.push(name); }
       const plan = exportPlan(q, names, { output: 'edit.mp4' });
       const res = await ffmpegRun(files, plan.args, 'edit.mp4', { duration: plan.duration, progress: (v) => { $('#edExport').textContent = t('ed.exporting', { p: Math.round(v * 100) }); } });
-      const name = `${(p.video[0]?.name || 'video').replace(/\.[^.]+$/, '')}-edit.mp4`;
+      // сохранение по общему закону имён: «имя-edit.mp4»; браузер - скачивание (или выбранная папка), ПК - рядом
+      // с первым клипом или в выбранной папке
+      const first = p.video[0] ? media.get(p.video[0].src) : (p.audio[0] ? media.get(p.audio[0].src) : null);
+      const pseudo = { name: p.video[0]?.name || p.audio[0]?.name || 'video.mp4', src: first?.path ? { path: first.path } : {} };
+      const out = await app.platform.save(pseudo, res.bytes, 'mp4', 'edit');
       const blob = new Blob([res.bytes], { type: 'video/mp4' });
-      download(name, blob);
+      if (out.url) download(out.name, blob);
       root.dataset.exported = String(res.bytes.length);
+      root.dataset.exportName = out.name;
       if (root.dataset.exportUrl) URL.revokeObjectURL(root.dataset.exportUrl);
       root.dataset.exportUrl = URL.createObjectURL(blob);   // для законов и повторного просмотра
-      toast(t('ed.exported', { name }));
+      if (out.url) URL.revokeObjectURL(out.url);
+      toast(t('ed.exported', { name: out.name }));
     } catch (e) {
       toast(t(`err.${e.message}`) === `err.${e.message}` ? e.message : t(`err.${e.message}`));
     } finally {
@@ -578,7 +587,7 @@ export function createEditor(root, { app, t, toast }) {
   return {
     addFiles,
     // из «Инструментов»: выбранные в очереди видео - сразу на дорожку
-    addJobs: (jobs) => addFiles(jobs.map((j) => j.src.file || { name: j.name, path: j.src.path })),
+    addJobs: (jobs) => addFiles(jobs.map((j) => ({ name: j.name, path: j.src.path || null, file: j.src.file || null }))),
     show: () => render(),
     hide: () => setPlaying(false),
     relabel,

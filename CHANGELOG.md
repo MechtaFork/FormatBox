@@ -7,7 +7,17 @@ First version, written in one go in the cloud; waits for Alexey's check on a rea
 - Web version (browser, offline after the first visit) and desktop version (Electron) from one code base.
 - Start screen (18.11): a live belt carries file cards into the FormatBox box, they come out in a new format; "Start",
   "Add files", drop onto the screen, theme and language; the logo returns to it.
-- "How to use" help: 13 sections, RU/EN, from the start screen, the "?" button and F1.
+- 18.11 night - new look like converter sites (Alexey: "the menu should be like conversion sites, now it is a jumble,
+  the drop-downs look bad"): main screen with a big drop area, "Convert [from] to [format]" with our own format grid
+  and search, "Popular" pairs, three roads (Converter, Video editor, Tools); queue with a format button per file and
+  settings opening under the row; our own lists, checkboxes, sliders and preview player; dialogs and panels with
+  >= 20 px padding (the "Text to 3D" labels touched the edge); useful default target (MP4 -> MP3, not MP4 -> MP4);
+  fixed: after a conversion the file settings disappeared.
+- Video editor v1: video/audio/text tracks, join, reorder, trim, split, speed, fade/slide transitions, music with
+  volume and fades, captions, 16:9 / 9:16 / 1:1, undo/redo, project file, MP4 export (ffmpeg.wasm).
+- Tools page: cards for text to 3D, lithophane, keychain, sign, cookie cutter, stencil, background removal,
+  watermark, join videos and 15 presets.
+- "How to use" help: 15 sections, RU/EN, from the main screen, the "?" button and F1.
 - List chevrons with air (14 px from the edge), number fields without the system spinner.
 - Video: any format to any, size up to N MB (two passes and retries), pixels up to N, resize, crop, part, rotate,
   mirror, mute, speed, frame rate, join, audio from video.
