@@ -46,7 +46,7 @@ export function createMenuScene(canvas, { manual = false, reduced = false, cardE
     const beltY = Math.min(h - 26 * s, top + 30 * s + boxH * s + (calm > 0 ? spare * 0.4 : 0));   // calm <= 0 - только контроль закона
     const cw = Math.min(cardW * s, boxW * 0.8);
     // коробка всегда выше карточки (карточка целиком уходит в щель)
-    scene.layout = { w, h, top, s, cardW: cw, cardH: cw * 1.28, boxW, boxH: Math.max(boxH * s, cw * 1.28 * 1.3), beltY, fits: room > 40 };
+    scene.layout = { w, h, top, s, cardW: cw, cardH: cw * 1.28, boxW, boxH: Math.max(boxH * s, cw * 1.28 * 1.3), beltY, fits: room >= need * 0.5 && beltY + 30 * s <= h };   // мало места под главным выбором - ленты нет совсем (не налезает)
     return scene.layout;
   }
 

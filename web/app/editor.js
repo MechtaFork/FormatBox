@@ -498,8 +498,11 @@ export function createEditor(root, { app, t, toast }) {
       const plan = exportPlan(q, names, { output: 'edit.mp4' });
       const res = await ffmpegRun(files, plan.args, 'edit.mp4', { duration: plan.duration, progress: (v) => { $('#edExport').textContent = t('ed.exporting', { p: Math.round(v * 100) }); } });
       const name = `${(p.video[0]?.name || 'video').replace(/\.[^.]+$/, '')}-edit.mp4`;
-      download(name, new Blob([res.bytes], { type: 'video/mp4' }));
+      const blob = new Blob([res.bytes], { type: 'video/mp4' });
+      download(name, blob);
       root.dataset.exported = String(res.bytes.length);
+      if (root.dataset.exportUrl) URL.revokeObjectURL(root.dataset.exportUrl);
+      root.dataset.exportUrl = URL.createObjectURL(blob);   // для законов и повторного просмотра
       toast(t('ed.exported', { name }));
     } catch (e) {
       toast(t(`err.${e.message}`) === `err.${e.message}` ? e.message : t(`err.${e.message}`));

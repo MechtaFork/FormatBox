@@ -41,20 +41,20 @@ for (const theme of THEMES) {
 
 test('переключение темы и языка запоминается', async ({ page }) => {
   await openApp(page, { lang: 'en' });
-  await expect(page.locator('#addFiles')).toHaveText('Add files');
+  await expect(page.locator('#addFiles')).toHaveText('Choose files');
   await page.selectOption('#langSel', 'ru');
-  await expect(page.locator('#addFiles')).toHaveText('Добавить файлы');
+  await expect(page.locator('#addFiles')).toHaveText('Выбрать файлы');
   await page.selectOption('#themeSel', 'light');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.reload();
   await page.waitForSelector('body[data-ready="1"]');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await expect(page.locator('#addFiles')).toHaveText('Добавить файлы');
+  await expect(page.locator('#addFiles')).toHaveText('Выбрать файлы');
   await expect(page.locator('#themeSel option')).toHaveCount(5);
 });
 
 for (const theme of ['glass', 'light']) {
-  test(`узкое окно 380 px (${theme}): нет горизонтальной прокрутки, панель под очередью`, async ({ page }) => {
+  test(`узкое окно 380 px (${theme}): нет горизонтальной прокрутки, настройки под своим файлом`, async ({ page }) => {
     await page.setViewportSize({ width: 380, height: 760 });
     await openApp(page, { theme });
     await addFiles(page, 'clip.mp4', 'photo.jpg', 'tone.wav');
@@ -63,10 +63,10 @@ for (const theme of ['glass', 'light']) {
       const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(over).toBeLessThanOrEqual(0);
     }
-    const q = await page.locator('.queue').boundingBox();
+    const q = await page.locator('#queue .job').nth(2).boundingBox();
     const p = await page.locator('#panel').boundingBox();
-    expect(p.y).toBeGreaterThanOrEqual(q.y + q.height - 1);
-    for (const sel of ['#addFiles', '#startAll', '#opt-to']) {
+    expect(p.y).toBeGreaterThanOrEqual(q.y + q.height - 10);
+    for (const sel of ['#addFiles', '#startAll', '#queue .job >> nth=0 >> .job-to']) {
       const b = await page.locator(sel).boundingBox();
       expect(b.x).toBeGreaterThanOrEqual(0);
       expect(b.x + b.width).toBeLessThanOrEqual(380);
@@ -93,23 +93,26 @@ test('20 прогонов без роста памяти', async ({ page }) => {
   expect(end - base).toBeLessThan(8 * 1024 * 1024);
 });
 
-test('склейка двух видео и текст в 3D через меню инструментов', async ({ page }) => {
+// С 18.11 склейка - в видеоредакторе: «Склеить видео» в «Инструментах» кладёт выбранные видео на дорожку,
+// экспорт даёт MP4 длиной в сумму клипов (без переходов)
+test('склейка двух видео через «Инструменты» -> видеоредактор -> экспорт MP4 длиной 6 с', async ({ page }) => {
+  test.setTimeout(240000);
   await openApp(page);
   await addFiles(page, 'clip.mp4', 'clip.mp4');
   await page.locator('#queue .job').nth(0).click({ position: { x: 10, y: 10 } });
   await page.locator('#queue .job').nth(1).click({ position: { x: 10, y: 10 }, modifiers: ['Control'] });
   await page.click('#toolsBtn');
   await page.click('#toolJoin');
-  const jobs = await runSelected(page);
-  const joined = jobs.at(-1);
-  expect(joined.state).toBe('done');
-  expect(joined.result.name).toBe('clip-joined.mp4');
-  const d = await page.evaluate(async () => {
+  await page.waitForFunction(() => window.formatboxApp.editor.project.video.length === 2);
+  expect(await page.evaluate(() => window.formatboxApp.view)).toBe('editor');
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 200000 }), page.click('#edExport')]);
+  expect(download.suggestedFilename()).toBe('clip-edit.mp4');
+  const d = await page.evaluate(async (url) => {
     const v = document.createElement('video');
-    v.src = window.formatboxApp.jobs.at(-1).result.url;
+    v.src = url;
     await new Promise((r) => { v.onloadedmetadata = r; });
     return v.duration;
-  });
+  }, await page.evaluate(() => document.querySelector('#editorRoot').dataset.exportUrl));
   expect(Math.abs(d - 6)).toBeLessThan(0.3);
 });
 
@@ -117,7 +120,7 @@ test('склейка двух видео и текст в 3D через меню
 async function overlaps(page) {
   return page.evaluate(() => {
     const boxes = [...document.querySelectorAll('#panelBody select, #panelBody input:not([type="checkbox"]), #panelBody button, #panelBody label')]
-      .filter((e) => e.offsetParent)
+      .filter((e) => e.offsetParent && !e.closest('.sr-only'))
       .map((e) => ({ id: e.id || e.textContent.trim().slice(0, 20), r: e.getBoundingClientRect() }));
     const bad = [];
     for (let i = 0; i < boxes.length; i++) {

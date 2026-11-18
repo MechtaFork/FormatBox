@@ -141,7 +141,7 @@ export async function addFiles(list) {
     const fit = added.filter((j) => tool.kinds.includes(j.kind));
     for (const j of fit) Object.assign(j, tool.apply(j));
     if (fit.length) app.selected = new Set([fit[0].id]);
-  } else if (app.selected.size === 0 && added.length && added.length === app.jobs.length) app.selected.add(added[0].id);
+  } else if (app.selected.size === 0 && added.length) app.selected.add(added[0].id);
   if (list.length) closeMenu('convert');
   renderAll();
 }
@@ -153,6 +153,10 @@ const KIND_SHORT = { video: '▶', audio: '♪', image: '▣', doc: '≡', archi
 // Очередь как у сайтов-конвертеров: у каждого файла его формат -> выбор цели, «Настройки» раскрытием под строкой
 function renderQueue() {
   const ul = $('#queue');
+  // настройки под строкой файла переживают перерисовку очереди (ход задания перерисовывает только строки):
+  // тот же узел вставляется обратно, его содержимое обновляет renderAll
+  const keep = document.getElementById('panel');
+  keep?.remove();
   ul.innerHTML = '';
   const has = app.jobs.length > 0;
   $('#queueEmpty').hidden = has;
@@ -246,10 +250,13 @@ function renderQueue() {
     li.addEventListener('keydown', (e) => { if (e.target === li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleJob(job.id); } });
     ul.append(li);
     if (job === firstSel) {
-      const box = document.createElement('li');
-      box.className = 'job-settings surface';
-      box.id = 'panel';
-      box.innerHTML = '<div id="panelBody"></div>';
+      let box = keep;
+      if (!box) {
+        box = document.createElement('li');
+        box.className = 'job-settings surface';
+        box.id = 'panel';
+        box.innerHTML = '<div id="panelBody"></div>';
+      }
       ul.append(box);
     }
   }

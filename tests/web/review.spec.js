@@ -86,18 +86,19 @@ test('ревью №13: WAV 24 бита с одной обрезкой оста�
   expect(dv.getUint32(24, true)).toBe(48000);
 });
 
-test('ревью №2: у склейки только те поля, что до неё доходят', async ({ page }) => {
+// Ревью №2 (поля склейки) снято 18.11: склейка теперь в видеоредакторе (законы ядра tests/core/timeline.test.js,
+// экспорт - ui.spec «склейка двух видео через Инструменты»). Здесь: выбранные видео встают на дорожку все и по порядку
+test('«Склеить видео»: выбранные в очереди видео встают на дорожку редактора по порядку, длина - сумма', async ({ page }) => {
   await openApp(page);
-  await addFiles(page, 'clip.mp4', 'short.mp4');
+  await addFiles(page, 'clip.mp4', 'short.mp4', 'photo.jpg');
   await selectJob(page, 0);
   await page.locator('#queue .job').nth(1).click({ position: { x: 10, y: 10 }, modifiers: ['Control'] });
   await page.click('#toolsBtn');
   await page.click('#toolJoin');
-  const ids = await page.locator('#panelBody [id^="opt-"]').evaluateAll((els) => els.map((e) => e.id));
-  for (const id of ids) expect(['opt-to', 'opt-maxMb', 'opt-maxPx', 'opt-maxPxN', 'opt-quality', 'opt-fps']).toContain(id);
-  await setOpt(page, 'maxMb', 0.05);
-  const jobs = await runSelected(page);
-  expect(jobs.at(-1).result.bytes).toBeLessThanOrEqual(0.05 * 1024 * 1024);
+  await page.waitForFunction(() => window.formatboxApp.editor.project.video.length === 2);
+  const p = await page.evaluate(() => { const e = window.formatboxApp.editor.project; return { names: e.video.map((c) => c.name), len: e.video.reduce((s, c) => s + (c.out - c.in), 0) }; });
+  expect(p.names).toEqual(['clip.mp4', 'short.mp4']);
+  expect(p.len).toBeGreaterThan(3);
 });
 
 test('ревью №14 и №23: живых ссылок blob не копится за 20 прогонов с предпросмотром', async ({ page }) => {

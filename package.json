@@ -19,7 +19,8 @@
     "mutate": "node tools/mutate.js",
     "serve": "node tools/serve.js",
     "start": "node tools/vendor.js --quiet && electron .",
-    "screenshots": "node tools/screenshots.js"
+    "screenshots": "node tools/screenshots.js",
+    "dist": "electron-builder --win portable nsis --x64"
   },
   "devDependencies": {
     "@ffmpeg/core": "^0.12.10",
@@ -31,6 +32,7 @@
     "c8": "^10.1.3",
     "earcut": "^3.0.1",
     "electron": "^43.0.0",
+    "electron-builder": "^26.15.3",
     "fast-check": "^4.3.0",
     "fflate": "^0.8.2",
     "heic2any": "^0.0.4",
@@ -39,5 +41,56 @@
     "manifold-3d": "^3.2.1",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^5.4.149"
+  },
+  "build": {
+    "appId": "com.alexalesha.formatbox",
+    "productName": "FormatBox",
+    "copyright": "Copyright (c) 2026 ALEXalesha",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**",
+      "web/**",
+      "LICENSE",
+      "package.json",
+      "!**/*.map",
+      "!web/vendor/**/*.d.ts"
+    ],
+    "electronLanguages": [
+      "en-US",
+      "ru"
+    ],
+    "compression": "maximum",
+    "publish": null,
+    "win": {
+      "icon": "web/icon.png",
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "FormatBox-${version}-Portable.${ext}"
+    },
+    "nsis": {
+      "artifactName": "FormatBox-${version}-Setup.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "FormatBox"
+    }
   }
 }

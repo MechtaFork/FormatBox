@@ -21,6 +21,7 @@ test('видео: сжатие до N МБ в браузере (ffmpeg.wasm) - �
 test('видео: пиксели не больше заданных, звук из видео, GIF', async ({ page }) => {
   await openApp(page);
   await addFiles(page, 'clip.mp4');
+  await setOpt(page, 'to', 'mp4');   // с 18.11 цель по умолчанию у MP4 - MP3 (не тот же формат)
   await setOpt(page, 'maxPx', 'custom');
   await setOpt(page, 'maxPxN', 20000);
   let jobs = await runSelected(page);

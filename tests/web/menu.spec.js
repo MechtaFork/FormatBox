@@ -14,7 +14,9 @@ test('старт - стартовый экран; «Начать» открыв�
   await expect(page.locator('#menu')).toBeVisible();
   await expect(page.locator('#menuStart')).toBeFocused();
   await expect(page.locator('#menu h1')).toHaveText('FormatBox');
-  await expect(page.locator('#menu .menu-kinds li')).toHaveCount(6);
+  // главный выбор: зона файлов, строка «из - в», три дороги
+  await expect(page.locator('#menu .mode')).toHaveCount(3);
+  await expect(page.locator('#menuDrop')).toBeVisible();
   await page.click('#menuStart');
   await expect(page.locator('#menu')).toBeHidden();
   await addFiles(page, 'photo.jpg');
@@ -51,14 +53,14 @@ test('тема и язык на стартовом экране - те же, ч�
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'night');
   await expect(page.locator('#themeSel')).toHaveValue('night');
   await page.click('#menu .seg button[data-lang="en"]');
-  await expect(page.locator('#menuStart')).toHaveText('Start');
-  await expect(page.locator('#menuHelp')).toHaveText('How to use');
+  await expect(page.locator('#menuStart b')).toHaveText('Converter');
+  await expect(page.locator('#menuHelp')).toHaveAttribute('aria-label', 'How to use');
   await expect(page.locator('#langSel')).toHaveValue('en');
   await expect(page.locator('#menu .seg button[data-lang="en"]')).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
   await page.waitForSelector('body[data-ready="1"]');
   await expect(page.locator('#menuTheme')).toHaveValue('night');
-  await expect(page.locator('#menuStart')).toHaveText('Start');
+  await expect(page.locator('#menuStart b')).toHaveText('Converter');
   await expect(page.locator('#menuTheme option')).toHaveCount(5);
   // тема из верхней строки конвертера видна и на стартовом экране
   await page.click('#menuStart');
@@ -68,7 +70,7 @@ test('тема и язык на стартовом экране - те же, ч�
 });
 
 test('лента живая: без ?manual кадры идут сами, после «Начать» рисование останавливается', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setViewportSize({ width: 1920, height: 1080 });   // на 1280x800 под высоким главным выбором ленты нет
   await openApp(page, { menu: true });
   const shot = () => page.locator('#menuScene').screenshot({ animations: 'allow' });
   const a = await shot();
@@ -90,9 +92,12 @@ for (const [w, h] of [[1920, 1080], [1280, 800], [360, 640], [360, 560]]) {
       const card = document.querySelector('#menu .menu-card').getBoundingClientRect();
       return { fits: L.fits, top: L.top, beltY: L.beltY, boxTop: L.beltY - L.boxH + 6, cardTop: L.beltY - L.cardH - 2, h: innerHeight, cardBottom: card.bottom, cardRight: card.right, w: innerWidth, sw: document.documentElement.scrollWidth };
     });
-    expect(m.fits, JSON.stringify(m)).toBe(true);
-    expect(Math.min(m.boxTop, m.cardTop) - m.cardBottom, JSON.stringify(m)).toBeGreaterThanOrEqual(40 + 12);
-    expect(m.beltY + 30, JSON.stringify(m)).toBeLessThanOrEqual(m.h);
+    // на большом экране лента есть; на низком (главный выбор высокий) её нет совсем - но никогда не налезает
+    if (w === 1920) expect(m.fits, JSON.stringify(m)).toBe(true);
+    if (m.fits) {
+      expect(Math.min(m.boxTop, m.cardTop) - m.cardBottom, JSON.stringify(m)).toBeGreaterThanOrEqual(40 + 12);
+      expect(m.beltY + 30, JSON.stringify(m)).toBeLessThanOrEqual(m.h);
+    }
     expect(m.cardRight).toBeLessThanOrEqual(m.w);
     expect(m.sw).toBeLessThanOrEqual(m.w);
   });
@@ -206,7 +211,7 @@ test('справка называет каждое поле панели нас�
   await openApp(page);
   await addFiles(page, 'clip.mp4', 'tone.wav', 'photo.jpg', 'torus.stl', 'part.gcode', 'pack.zip', 'note.md');
   const steps = [
-    [0, []], [0, [['resize', 'box'], ['width', '320'], ['height', '200']]], [0, [['to', 'gif']]], [0, [['resize', 'percent']]],
+    [0, []], [0, [['to', 'mp4'], ['resize', 'box'], ['width', '320'], ['height', '200']]], [0, [['to', 'gif']]], [0, [['resize', 'percent']]],
     [1, []], [1, [['to', 'wav']]], [1, [['to', 'mp3'], ['remix', true]]],
     [2, []], [2, [['to', 'png'], ['removeBg', true], ['wmText', 'X']]], [2, [['to', 'ico']]],
     [2, [['to3d', 'litho']]], [2, [['to3d', 'sign']]], [2, [['to3d', ''], ['to', 'jpg']]],
@@ -219,7 +224,7 @@ test('справка называет каждое поле панели нас�
     for (const [i, opts] of steps) {
       await selectJob(page, i);
       for (const [id, v] of opts) await setOpt(page, id, v);
-      const got = await page.locator('#panelBody').evaluate((root) => [...root.querySelectorAll('.field > label, legend')]
+      const got = await page.locator('#panelBody').evaluate((root) => [...root.querySelectorAll('.field > label, .group > h4')]
         .filter((e) => e.getClientRects().length).map((e) => e.textContent.trim()).filter((s) => s.length > 2 && !/^\d+$/.test(s)));
       for (const g of got) seen.add(g);
     }
@@ -237,16 +242,16 @@ test('справка называет каждое поле панели нас�
 test('стрелки с воздухом: галочка списков >= 10 px от края и >= 8 px от текста, у полей чисел нет счётчика', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await openApp(page, { menu: true, query: 'manual=1' });
-  const measure = () => page.evaluate(() => [...document.querySelectorAll('select')].filter((s) => s.getClientRects().length).map((s) => {
-    const cs = getComputedStyle(s);
-    const pos = cs.backgroundPositionX;           // «right 14px» -> calc(100% - 14px)
-    const m = pos.match(/([\d.]+)px\)?$/);
-    const right = m ? parseFloat(m[1]) : NaN;
-    const arrowW = parseFloat(cs.backgroundSize) || 12;
-    const pad = parseFloat(cs.paddingRight);
-    return { id: s.id, appearance: cs.appearance, right, gap: pad - right - arrowW, img: cs.backgroundImage.startsWith('url(') };
-  }));
-  const ok = (list) => { for (const a of list) { expect(a.appearance, a.id).toBe('none'); expect(a.img, a.id).toBe(true); expect(a.right, a.id).toBeGreaterThanOrEqual(10); expect(a.gap, a.id).toBeGreaterThanOrEqual(8); } };
+  // с 18.11 системных списков на виду нет: у каждого своя кнопка (.dd-btn, .fmt-btn) - меряем её галочку
+  const measure = () => page.evaluate(() => [...document.querySelectorAll('select')].filter((s) => s.getClientRects().length && !s.classList.contains('sr-only')).map((s) => ({ id: s.id, system: true }))
+    .concat([...document.querySelectorAll('.dd-btn, .fmt-btn')].filter((b) => b.getClientRects().length).map((b) => {
+      const r = b.getBoundingClientRect();
+      const ch = b.querySelector('.chev').getBoundingClientRect();
+      const v = b.querySelector('.v').getBoundingClientRect();
+      const id = b.parentElement.querySelector('select')?.id || b.id || b.className;
+      return { id, system: false, right: r.right - ch.right - parseFloat(getComputedStyle(b).borderRightWidth), gap: ch.left - v.right };
+    })));
+  const ok = (list) => { for (const a of list) { expect(a.system, a.id).toBe(false); expect(a.right, a.id).toBeGreaterThanOrEqual(10); expect(a.gap, a.id).toBeGreaterThanOrEqual(8); } };
   const menu = await measure();
   expect(menu.map((a) => a.id)).toContain('menuTheme');
   ok(menu);
@@ -269,9 +274,13 @@ for (const theme of ['glass', 'light']) {
     const card = await page.locator('#menu .menu-card').boundingBox();
     expect(card.x).toBeGreaterThanOrEqual(0);
     expect(card.x + card.width).toBeLessThanOrEqual(360);
-    expect(card.y + card.height).toBeLessThanOrEqual(640 * 0.66);
+    // главный выбор длиннее экрана телефона - листается; зона файлов и «Выбрать файлы» видны сразу
+    for (const sel of ['#menuDrop', '#menuAdd']) {
+      const b = await page.locator(sel).boundingBox();
+      expect(b.y + b.height, sel).toBeLessThanOrEqual(640);
+    }
     // кнопки не налезают друг на друга и на края карточки
-    const boxes = await page.locator('#menu .menu-actions button, #menu .menu-prefs select, #menu .seg').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()));
+    const boxes = await page.locator('#menu .mode, #menu .menu-prefs .dd-btn, #menu .seg, #menuHelp, #menuAdd, #menu .convert-line .fmt-btn').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()));
     for (let i = 0; i < boxes.length; i++) {
       for (let j = i + 1; j < boxes.length; j++) {
         const a = boxes[i], b = boxes[j];

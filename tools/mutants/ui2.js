@@ -19,6 +19,7 @@ export default [
   { name: 'ui: ruler labels crowd', file: 'web/app/editor.js', from: '.find((x) => x * k >= 64) || 600;', to: '.find((x) => x * k >= 8) || 600;', app: look, grep: 'редактор 1920' },
   { name: 'ui: «to» word alone on phone', file: 'web/app.css', from: '.nowrap { white-space: nowrap; display: inline-flex;', to: '.nowrap { display: contents;', app: look, grep: '360 главный' },
   { name: 'ui: light inputs grey as panel', file: 'web/app.css', from: '  background-color: #ffffff; border-color: rgba(27, 32, 48, 0.3);', to: '', app: look, grep: 'светлая тема: поля' },
+  { name: 'ui: settings wiped by progress redraw', file: 'web/app/main.js', from: '      let box = keep;', to: '      let box = null;', app: 'tests/web/review.spec.js', grep: 'ревью №3' },
   { name: 'tl: transition overlap not clamped', file: 'web/core/timeline.js', from: '  return Math.min(c.trans.dur, clipLen(c) / 2, clipLen(video[i - 1]) / 2);', to: '  return c.trans.dur;', test: tl },
   { name: 'tl: trim past the clip end', file: 'web/core/timeline.js', from: '    let b = clamp(num(outS, c.out), 0, c.dur);', to: '    let b = num(outS, c.out);', test: tl },
   { name: 'tl: new edit keeps redo', file: 'web/core/timeline.js', from: '  return { ...h, past, present: next, future: [] };', to: '  return { ...h, past, present: next, future: h.future };', test: tl },
