@@ -175,6 +175,8 @@ export function createMenuScene(canvas, { manual = false, reduced = false, cardE
         const tw = ctx.measureText(label).width + 14;
         const lx = x + cw / 2 - tw / 2;
         const ly = y - 26;
+        // подпись целиком в окне или никак (обрезанная «Для те...» у края выглядит браком)
+        if (lx < 6 || lx + tw > L.w - 6) return;
         ctx.fillStyle = colors.light ? 'rgba(255,255,255,0.9)' : 'rgba(20,18,36,0.82)';
         rr(lx, ly, tw, 20, 10); ctx.fill();
         ctx.fillStyle = colors.text;

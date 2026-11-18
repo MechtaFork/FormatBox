@@ -196,7 +196,7 @@ kbd { font: 600 12.5px/1 ui-monospace, Consolas, monospace; padding: 4px 7px; bo
   .menu-actions .big { min-height: 42px; font-size: 14.5px; }
   .menu-note { display: none; }
   dialog.help { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; margin: 0; }
-  .help-toc { flex-wrap: nowrap; overflow-x: auto; }
+  .help-toc { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
   .help-toc button { flex: none; }
   .help-body { padding: 4px 14px 18px; }
 }

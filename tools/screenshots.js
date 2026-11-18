@@ -19,10 +19,22 @@ const SHOTS = [
 const server = await startServer(0);
 const browser = await chromium.launch();
 for (const lang of ['en', 'ru']) {
+  // стартовый экран (лента стоит на заданном кадре) и справка
+  for (const [name, theme, help] of [['menu', 'glass', false], ['help', 'light', true]]) {
+    const page = await browser.newPage({ viewport: { width: 1100, height: 720 }, deviceScaleFactor: 2 });
+    await page.addInitScript(([l, th]) => { localStorage.setItem('fb.lang', l); localStorage.setItem('fb.theme', th); }, [lang, theme]);
+    await page.goto(`http://127.0.0.1:${server.address().port}/?manual=1`);
+    await page.waitForSelector('body[data-ready="1"]');
+    await page.evaluate(() => window.formatboxApp.menu.advance(3.3));
+    if (help) await page.click('#menuHelp');
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: OUT(`${name}-${lang}.png`) });
+    await page.close();
+  }
   for (const shot of SHOTS) {
     const page = await browser.newPage({ viewport: { width: 1100, height: 720 }, deviceScaleFactor: 2 });
     await page.addInitScript(([l, th]) => { localStorage.setItem('fb.lang', l); localStorage.setItem('fb.theme', th); }, [lang, shot.theme]);
-    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    await page.goto(`http://127.0.0.1:${server.address().port}/?menu=0`);
     await page.waitForSelector('body[data-ready="1"]');
     await page.setInputFiles('#fileInput', shot.files.map(FIX));
     await page.locator('#queue .job').nth(shot.select).click({ position: { x: 10, y: 10 } });

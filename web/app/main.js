@@ -65,7 +65,7 @@ export function openMenu() {
   m.hidden = false;
   document.body.classList.add('menu-open');
   app.menu.start();
-  $('#menuStart').focus();
+  $('#menuStart').focus({ focusVisible: false });   // фокус для клавиатуры, без рамки на первом показе
 }
 
 export function closeMenu() {

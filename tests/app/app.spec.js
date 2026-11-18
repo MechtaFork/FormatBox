@@ -7,6 +7,21 @@ import { setOpt, runSelected } from '../web/helpers.js';
 
 const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 
+test('ПК: стартует со стартового экрана (лента и справка), окно невидимо, «Начать» открывает конвертер', async () => {
+  const { app, page, errors } = await launch({ menu: true });
+  await expect(page.locator('#menu')).toBeVisible();
+  // окно в тестах показано без фокуса и полностью прозрачным (рисовать нужно, видеть - нет)
+  expect(await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; return [w.getOpacity(), w.isFocused()]; })).toEqual([0, false]);
+  await page.click('#menuHelp');
+  await expect(page.locator('#helpDlg .help-body section')).toHaveCount(13);
+  await page.keyboard.press('Escape');
+  await page.click('#menuStart');
+  await expect(page.locator('#menu')).toBeHidden();
+  await expect(page.locator('#addFiles')).toBeVisible();
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
 test('ПК: окно запоминает размер между запусками', async () => {
   const first = await launch();
   await first.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setBounds({ x: 40, y: 30, width: 700, height: 600 }));

@@ -5,6 +5,10 @@
 First version, written in one go in the cloud; waits for Alexey's check on a real computer.
 
 - Web version (browser, offline after the first visit) and desktop version (Electron) from one code base.
+- Start screen (18.11): a live belt carries file cards into the FormatBox box, they come out in a new format; "Start",
+  "Add files", drop onto the screen, theme and language; the logo returns to it.
+- "How to use" help: 13 sections, RU/EN, from the start screen, the "?" button and F1.
+- List chevrons with air (14 px from the edge), number fields without the system spinner.
 - Video: any format to any, size up to N MB (two passes and retries), pixels up to N, resize, crop, part, rotate,
   mirror, mute, speed, frame rate, join, audio from video.
 - Audio: bit depth 8/16/24/32 float, 8-96 kHz, mono/stereo, dither; console sound (NES, Game Boy, 16 bit);

@@ -11,6 +11,7 @@ Code, tests and docs are written by Claude (Anthropic) in Claude Code; ideas, te
 
 [Русская версия](README.ru.md)
 
+<img src="docs/screenshots/menu-en.png" width="49%" alt="Start screen: a belt carries file cards into the FormatBox box, they come out in a new format"> <img src="docs/screenshots/help-en.png" width="49%" alt=""How to use" help: contents and sections on every feature">
 <img src="docs/screenshots/video-en.png" width="49%" alt="A video in the queue with the settings panel: size in MB, pixels, resize, crop, part, rotation"> <img src="docs/screenshots/image-light-en.png" width="49%" alt="Light theme: a photo with the quality slider and the preview with the result size">
 <img src="docs/screenshots/mesh-en.png" width="49%" alt="3D: torus preview with size, weight, filament length and cost"> <img src="docs/screenshots/audio-warm-en.png" width="49%" alt="Warm theme: WAV to 8 bit 22 kHz with the NES console sound and a 10-second preview">
 
@@ -24,6 +25,7 @@ Code, tests and docs are written by Claude (Anthropic) in Claude Code; ideas, te
 | Documents | PDF, DOCX, ODT, Markdown, HTML, TXT between each other with the built-in module; the desktop version uses LibreOffice and pandoc when they are installed (one button opens the LibreOffice download page) |
 | Archives | ZIP, 7z, TAR, TAR.GZ: look inside, extract, pack, repack; RAR, XZ and BZ2 extract only (licences in [web/core/archive/LICENSES.md](web/core/archive/LICENSES.md)) |
 | 3D | STL, OBJ, 3MF, PLY, GLB between each other; mesh repair (holes, normals, duplicates, extra shells, self-intersections with manifold-3d, watertight check); fewer polygons; mm, cm or inches; volume, weight, filament length and cost; preview picture; **lithophane** (flat, curved, cylinder night light), relief from a height map, picture outline to a solid (keychain, sign, cookie cutter, stencil), color layers by height with M600 filament changes in G-code, text to 3D |
+| Start screen and help | A live belt: file cards ride into the FormatBox box and come out in a new format (only real conversions); "Start", "Add files" (or drop right onto the screen), theme and language; **"How to use"** - 13 sections on every feature, preset, field, key and common questions (the "?" button, F1, from the start screen), RU/EN |
 | Everywhere | Queue with cancel, presets ("For phone", "Discord 10 MB", "Audio from video", "NES sound", "For the web", "ICO icon" and more), five themes, Russian and English, narrow window |
 
 Laws the code keeps: a result never overwrites an existing file and the source file is never changed; heavy work runs in
@@ -82,6 +84,7 @@ node tools/mutate.js
   a replayed melody keeps the channel count, tempo and length within 2 % and the note pitches.
 - **Branch coverage** (c8): core ≥ 90 %, all non-window code ≥ 80 %, checked in CI.
 - **Mutants** (`tools/mutate.js`): every law catches its own deliberately broken copy of the code.
+- **Start screen and help**: the menu reads over the live belt (lightness spread in the frame +40 px around the card ≤ 0.07, 10 frames, 1920x1080 and 360x640, two themes, a control of the measurement), the belt stays below the menu; the help names every format, preset and every panel field (a new field without help is red); list chevrons have air, number fields have no system spinner.
 - **Window** (Playwright): the web version in headless Chromium and the desktop version in an invisible Electron window:
   real conversions, cancel, five themes with a contrast check, a 380 px window, 20 runs without memory growth.
 
