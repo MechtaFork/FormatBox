@@ -27,7 +27,7 @@ export default [
   { name: 'help: a panel field is not named', file: 'web/core/help.js', from: ' (поле «Проценты»)', to: '', app, grep: 'каждое поле панели' },
   { name: 'arrows: chevron glued to the text', file: 'web/app.css', from: 'appearance: none; padding-right: 40px;', to: 'appearance: none; padding-right: 30px;', app, grep: 'стрелки с воздухом' },
   { name: 'arrows: number spinners back', file: 'web/app.css', from: 'input[type="number"] { width: 92px; -moz-appearance: textfield; appearance: textfield; }', to: 'input[type="number"] { width: 92px; }', app, grep: 'стрелки с воздухом' },
-  { name: 'phone: help not full screen', file: 'web/app.css', from: '  dialog.help { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; margin: 0; }', to: '', app, grep: 'телефон 360x640 \(glass\)' },
+  { name: 'phone: help not full screen', file: 'web/app.css', from: '  dialog.help { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; margin: 0; }', to: '', app, grep: 'телефон 360x640 \\(glass\\)' },  // было '\(' - в JS-строке это просто «(», -g находил 0 тестов, а код 1 считался «убит»
   { name: 'menu: light theme flat grey again', file: 'web/app.css', from: ':root[data-theme="light"] .menu-screen {', to: ':root[data-theme="none"] .menu-screen {', app, grep: 'характером: light' },
   { name: 'help: sections cut silently on a phone', file: 'web/app/help.js', from: '  const update = () => { more.hidden = toc.scrollLeft + toc.clientWidth >= toc.scrollWidth - 1; };', to: '  const update = () => { more.hidden = true; };', app, grep: 'чипы справки на 360' },
 ];
