@@ -167,11 +167,12 @@ export function renderPanel(root, jobs, ctx) {
   for (const x of list) toSel.append(el('option', { value: x, text: x.toUpperCase() }));
   toSel.value = job.to || '';
   toSel.addEventListener('change', () => { for (const j of same) { j.to = toSel.value; j.preset = undefined; reset(j); } rerender(); });
-  root.append(el('div', { class: 'field' }, el('label', { for: 'opt-to', text: t('opt.to') }), toSel));
+  // в новом виде формат выбирают кнопкой в строке файла; список остаётся для клавиатуры и чтения с экрана
+  root.append(el('div', { class: `field${ctx.compact ? ' sr-only' : ''}` }, el('label', { for: 'opt-to', text: t('opt.to') }), toSel));
   // кнопка и предпросмотр сразу под форматом: видны без прокрутки
   const actions = el('div', { class: 'row' });
   const ready = same.filter((j) => j.to && !['running', 'waiting'].includes(j.state));
-  actions.append(el('button', { id: 'startSel', class: 'primary', text: t('start'), disabled: !ready.length || null, onclick: () => ctx.app.startSelected?.(ready) }));
+  actions.append(el('button', { id: 'startSel', class: 'primary', text: t(ctx.compact ? 'q.convertOne' : 'start'), disabled: !ready.length || null, onclick: () => ctx.app.startSelected?.(ready) }));
   root.append(actions);
   const preview = el('div', { class: 'preview', id: 'preview' });
   root.append(preview);

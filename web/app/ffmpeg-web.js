@@ -141,3 +141,29 @@ async function concatNow(items, to, opts, { signal, progress, onLoading } = {}) 
     if (ff === inst) for (const n of [...inputs, output]) await inst.deleteFile(n).catch(() => {});
   }
 }
+
+// Видеоредактор: свои файлы и готовая команда (план - core/editplan.js). files: [{ name, bytes }]
+export function ffmpegRun(files, args, output, ctl = {}) {
+  return serial(async () => {
+    const { signal, progress, onLoading, duration } = ctl;
+    if (signal?.aborted) throw new Error('canceled');
+    const inst = await instance(onLoading);
+    for (const f of files) await inst.writeFile(f.name, f.bytes.slice());
+    try {
+      await exec(inst, args, { signal, duration, onProgress: progress });
+      return { bytes: await inst.readFile(output) };
+    } finally {
+      if (ff === inst) for (const n of [...files.map((f) => f.name), output]) await inst.deleteFile(n).catch(() => {});
+    }
+  });
+}
+
+// Есть ли в файле звук (для плана: у клипа без звука - тишина)
+export function ffmpegHasAudio({ bytes, ext }, ctl = {}) {
+  return serial(async () => {
+    const inst = await instance(ctl.onLoading);
+    const name = `has${++calls}.${safeExt(ext)}`;
+    await inst.writeFile(name, bytes.slice());
+    try { logTail = ''; await inst.exec(['-hide_banner', '-i', name]); return /Stream #[^\n]*Audio:/.test(logTail); } finally { await inst.deleteFile(name).catch(() => {}); }
+  });
+}

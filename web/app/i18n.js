@@ -1,3 +1,4 @@
+import { RU2, EN2 } from './i18n-ui.js';
 // Русский и английский. t('ключ', { n }) - подстановка {n}; plural - формы для русского.
 const RU = {
   'app.tagline': 'Конвертер всего: видео, звук, картинки, документы, архивы, 3D. Офлайн.',
@@ -110,6 +111,8 @@ const EN = {
 
 };
 
+Object.assign(RU, RU2);
+Object.assign(EN, EN2);
 export const DICTS = { ru: RU, en: EN };
 let lang = 'ru';
 

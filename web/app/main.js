@@ -8,6 +8,10 @@ import { runJob, runJoin, runText3d, defaultTarget, releaseJob } from './run.js'
 import { renderPanel } from './panel.js';
 import { createMenuScene } from './menu.js';
 import { renderHelp } from './help.js';
+import { openFormatPicker, formatButton, enhanceSelect, enhanceAll, syncSelect, closePopups, KIND_COLOR } from './picker.js';
+import { allTargets, allSources, targetFor, popularPairs } from '../core/catalog.js';
+import { renderTools } from './tools.js';
+import { createEditor } from './editor.js';
 
 const $ = (sel) => document.querySelector(sel);
 const THEMES = ['glass', 'formal', 'light', 'night', 'warm'];
@@ -23,6 +27,9 @@ const app = {
   selected: new Set(),
   nextId: 1,
   queue: null,
+  view: 'convert',
+  wanted: { from: '', to: '' },   // строка «Конвертировать [из] в [в]»
+  pendingTool: null,              // карточка «Инструментов»: применить к следующим добавленным файлам
 };
 window.formatboxApp = app;
 
@@ -38,7 +45,12 @@ function applyI18n() {
   mt.innerHTML = sel.innerHTML;
   mt.value = sel.value;
   for (const b of document.querySelectorAll('#menu .seg button')) b.setAttribute('aria-pressed', String(b.dataset.lang === getLang()));
+  for (const id of ['#themeSel', '#menuTheme', '#langSel']) enhanceSelect($(id));
   if ($('#helpDlg').open) renderHelp($('#helpDlg'), getLang(), t);
+  renderWanted();
+  renderPopular();
+  renderTools($('#toolsPage'), toolCtx());
+  app.editor?.relabel();
   renderAll();
   app.menu?.relayout();
 }
@@ -49,13 +61,17 @@ function setTheme(th) {
   store.set('fb.theme', th);
   $('#themeSel').value = th;
   $('#menuTheme').value = th;
+  syncSelect($('#themeSel'));
+  syncSelect($('#menuTheme'));
   app.menu?.retheme();
+  app.editor?.draw();
 }
 
 function setLanguage(code) {
   setLang(code);
   store.set('fb.lang', code);
   $('#langSel').value = getLang();
+  syncSelect($('#langSel'));
   applyI18n();
 }
 
@@ -65,10 +81,11 @@ export function openMenu() {
   m.hidden = false;
   document.body.classList.add('menu-open');
   app.menu.start();
-  $('#menuStart').focus({ focusVisible: false });   // фокус для клавиатуры, без рамки на первом показе
+  $('#menuStart').focus({ focusVisible: false, preventScroll: true });   // фокус для клавиатуры, без рамки и без прокрутки к карточке
 }
 
-export function closeMenu() {
+export function closeMenu(view) {
+  if (view) setView(view);
   const m = $('#menu');
   if (m.hidden) return;
   m.hidden = true;
@@ -98,6 +115,8 @@ async function headOf(src) {
 }
 
 export async function addFiles(list) {
+  if (app.view === 'editor' && $('#menu').hidden && !app.pendingTool) { app.editor.addFiles(list); return; }
+  const added = [];
   for (const item of list) {
     const src = item instanceof File
       ? (app.platform.desktop ? { path: window.formatbox.pathFor(item), file: item } : { file: item })
@@ -112,37 +131,82 @@ export async function addFiles(list) {
       ext: found.ext || extOf(name), kind: found.kind,
       to: null, opts: {}, state: 'idle', progress: 0, error: null, result: null, info: null, view: {},
     };
-    job.to = defaultTarget(job, app.platform);
+    job.to = targetFor(job, app.wanted.to, defaultTarget(job, app.platform), { desktop: app.platform.desktop });
     app.jobs.push(job);
-    if (app.selected.size === 0) app.selected.add(job.id);
+    added.push(job);
   }
-  if (list.length) closeMenu();
+  const tool = app.pendingTool;
+  app.pendingTool = null;
+  if (tool) {
+    const fit = added.filter((j) => tool.kinds.includes(j.kind));
+    for (const j of fit) Object.assign(j, tool.apply(j));
+    if (fit.length) app.selected = new Set([fit[0].id]);
+  } else if (app.selected.size === 0 && added.length && added.length === app.jobs.length) app.selected.add(added[0].id);
+  if (list.length) closeMenu('convert');
   renderAll();
 }
 
 function selectedJobs() { return app.jobs.filter((j) => app.selected.has(j.id)); }
 
+const KIND_SHORT = { video: '▶', audio: '♪', image: '▣', doc: '≡', archive: '▤', mesh: '◆', gcode: 'G', join: '▶', text3d: 'T' };
+
+// Очередь как у сайтов-конвертеров: у каждого файла его формат -> выбор цели, «Настройки» раскрытием под строкой
 function renderQueue() {
   const ul = $('#queue');
   ul.innerHTML = '';
-  $('#queueEmpty').hidden = app.jobs.length > 0;
-  $('#drop').classList.toggle('small', app.jobs.length > 0);
-  $('#drop span').textContent = t(app.jobs.length ? 'drop.short' : 'drop');
+  const has = app.jobs.length > 0;
+  $('#queueEmpty').hidden = has;
+  $('#queueBox').hidden = !has;
+  $('#drop').classList.toggle('small', has);
+  $('#drop .drop-text').textContent = t(has ? 'q.dropMore' : 'home.drop');
+  $('#addFiles').textContent = t(has ? 'q.addMore' : 'home.pick');
+  $('#qCount').textContent = t('q.count', { n: app.jobs.length });
+  const firstSel = app.jobs.find((j) => app.selected.has(j.id));
   for (const job of app.jobs) {
     const li = document.createElement('li');
-    li.className = `job ${job.state}${app.selected.has(job.id) ? ' sel' : ''}`;
+    const open = app.selected.has(job.id);
+    li.className = `job ${job.state}${open ? ' sel' : ''}`;
     li.dataset.id = job.id;
     li.tabIndex = 0;
+    const kind = job.kind === 'join' ? 'video' : job.kind === 'text3d' ? 'mesh' : job.kind;
+    const ic = document.createElement('span');
+    ic.className = 'ic';
+    ic.style.setProperty('--k', KIND_COLOR[kind] || '#8a8fa3');
+    ic.textContent = KIND_SHORT[job.kind] || '?';
+    ic.setAttribute('aria-hidden', 'true');
+    const main = document.createElement('span');
+    main.className = 'j-main';
     const name = document.createElement('span');
     name.className = 'name';
     name.textContent = job.name;
     name.title = job.name;
-    const acts = document.createElement('span');
-    acts.className = 'acts';
+    const meta = document.createElement('span');
+    meta.className = 'meta';
     const state = document.createElement('span');
     state.className = 'state';
     state.textContent = t(`state.${job.state}`);
-    acts.append(state);
+    meta.append(document.createTextNode(`${metaText(job)} · `), state);
+    main.append(name, meta);
+    const conv = document.createElement('span');
+    conv.className = 'j-conv';
+    const from = document.createElement('span');
+    from.className = 'from-badge';
+    from.textContent = (job.ext || '?').toUpperCase();
+    const arrow = document.createElement('span');
+    arrow.className = 'arrow';
+    arrow.textContent = '→';
+    arrow.setAttribute('aria-hidden', 'true');
+    const toBtn = formatButton(job.to, { cls: 'job-to' });
+    toBtn.setAttribute('aria-label', `${t('opt.to')}: ${(job.to || '').toUpperCase()}`);
+    const list = jobTargets(job);
+    toBtn.disabled = !list.length || ['running', 'waiting'].includes(job.state);
+    toBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openFormatPicker(toBtn, { list, value: job.to, t, title: `${job.name} → ${t('fmt.to').toLowerCase()}`, onPick: (x) => setTarget([job], x) });
+    });
+    conv.append(from, arrow, toBtn);
+    const acts = document.createElement('span');
+    acts.className = 'acts';
     if (job.state === 'running' || job.state === 'waiting') acts.append(button('cancel', () => app.queue.cancel(job.qid), 'job-cancel'));
     if (job.state === 'done' && job.result) {
       if (job.result.url) {
@@ -154,30 +218,69 @@ function renderQueue() {
         acts.append(a);
       } else if (job.result.path && app.platform.show) acts.append(button('show', () => app.platform.show(job.result.path), 'job-show'));
     }
-    if (!['running', 'waiting'].includes(job.state)) acts.append(button('remove', () => removeJob(job.id), 'job-remove'));
-    const meta = document.createElement('span');
-    meta.className = 'meta';
-    meta.textContent = metaText(job);
-    li.append(name, acts, meta);
+    const gear = button(open ? 'q.hide' : 'q.settings', () => toggleJob(job.id), 'job-gear');
+    gear.setAttribute('aria-expanded', String(open));
+    acts.append(gear);
+    if (!['running', 'waiting'].includes(job.state)) {
+      const x = button('remove', () => removeJob(job.id), 'job-remove');
+      x.textContent = '×';
+      x.setAttribute('aria-label', t('q.removeAria'));
+      x.title = t('q.removeAria');
+      acts.append(x);
+    }
+    li.append(ic, main, conv, acts);
     if (job.state === 'running') {
       const bar = document.createElement('progress');
       bar.max = 1; bar.value = job.progress || 0;
       li.append(bar);
     }
     li.addEventListener('click', (e) => {
-      if (e.target.closest('button, a')) return;
-      if (e.ctrlKey || e.metaKey) { if (app.selected.has(job.id)) app.selected.delete(job.id); else app.selected.add(job.id); }
-      else { app.selected.clear(); app.selected.add(job.id); }
-      renderAll();
+      if (e.target.closest('button, a, input, select')) return;
+      pickJob(job.id, e.ctrlKey || e.metaKey);
     });
-    li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); li.click(); } });
+    li.addEventListener('keydown', (e) => { if (e.target === li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleJob(job.id); } });
     ul.append(li);
+    if (job === firstSel) {
+      const box = document.createElement('li');
+      box.className = 'job-settings surface';
+      box.id = 'panel';
+      box.innerHTML = '<div id="panelBody"></div>';
+      ul.append(box);
+    }
   }
 }
 
+function jobTargets(job) {
+  if (job.kind === 'join') return ['mp4', 'webm', 'mkv', 'mov', 'avi'];
+  if (job.kind === 'text3d') return ['stl', 'obj', '3mf', 'ply', 'glb'];
+  if (job.kind === 'gcode') return ['gcode'];
+  if (job.kind === 'image' && job.opts.to3d) return ['stl', 'obj', '3mf', 'ply', 'glb'];
+  return targetsFor(job.ext, { desktop: app.platform.desktop }).filter((x) => x !== 'avif' || app.caps.avif);
+}
+
+function setTarget(jobs, to) {
+  for (const j of jobs) {
+    if (['running', 'waiting'].includes(j.state) || !jobTargets(j).includes(to)) continue;
+    j.to = to; j.preset = undefined;
+    if (['done', 'failed', 'canceled'].includes(j.state)) { j.state = 'idle'; j.error = null; }
+  }
+  renderAll();
+}
+
+// Клик по файлу: открыть его настройки (Ctrl - добавить к выбранным); «Настройки»/«Свернуть» - раскрыть и свернуть
+function pickJob(id, multi) {
+  if (multi) { if (app.selected.has(id)) app.selected.delete(id); else app.selected.add(id); }
+  else app.selected = new Set([id]);
+  renderAll();
+}
+
+function toggleJob(id) {
+  if (app.selected.has(id)) app.selected.delete(id); else app.selected = new Set([id]);
+  renderAll();
+}
+
 function metaText(job) {
-  const parts = [`${job.ext.toUpperCase() || '?'} · ${humanSize(job.size)}`];
-  if (job.to) parts.push(`→ ${job.to.toUpperCase()}`);
+  const parts = [humanSize(job.size)];
   if (job.state === 'failed') parts.push(t(`err.${job.error}`) === `err.${job.error}` ? job.error : t(`err.${job.error}`));
   if (job.state === 'done' && job.result) {
     parts.push(job.result.name);
@@ -204,40 +307,141 @@ function removeJob(id) {
   renderAll();
 }
 
-function renderPresets() {
-  const sel = selectedJobs();
+// Готовые наборы - строкой в настройках файла (подходят только к его виду)
+function presetsRow(sel) {
   const kinds = new Set(sel.map((j) => j.kind));
-  const bar = $('#presetsBar');
-  const box = $('#presets');
-  box.innerHTML = '';
-  if (kinds.size !== 1) { bar.hidden = true; return; }
+  if (kinds.size !== 1) return null;
   const list = presetsFor([...kinds][0]);
-  bar.hidden = list.length === 0;
+  if (!list.length) return null;
+  const bar = document.createElement('div');
+  bar.className = 'presets';
+  bar.id = 'presetsBar';
+  const label = document.createElement('span');
+  label.className = 'label';
+  label.textContent = t('q.presets');
+  const box = document.createElement('div');
+  box.className = 'chips';
+  box.id = 'presets';
   for (const p of list) {
     const b = document.createElement('button');
+    b.type = 'button';
     b.textContent = t(`preset.${p.id}`);
+    b.title = t(`preset.line.${p.id}`);
     b.dataset.preset = p.id;
-    b.classList.toggle('on', sel.every((j) => j.preset === p.id));
+    const on = sel.every((j) => j.preset === p.id);
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
     b.addEventListener('click', () => {
       for (const j of sel) if (j.state !== 'running') Object.assign(j, applyPreset(j, p.id), { state: 'idle', result: null });
       renderAll();
     });
     box.append(b);
   }
+  bar.append(label, box);
+  return bar;
 }
 
 export function renderAll() {
   renderQueue();
-  renderPresets();
   const sel = selectedJobs();
-  $('#panelNone').hidden = sel.length > 0;
-  $('#panelBody').hidden = sel.length === 0;
-  if (sel.length) renderPanel($('#panelBody'), sel, { app, t, toast, rerender: renderAll, targetsFor: (j) => targetsFor(j.ext, { desktop: app.platform.desktop }).filter((x) => x !== 'avif' || app.caps.avif) });
+  const body = $('#panelBody');
+  if (sel.length && body) {
+    renderPanel(body, sel, { app, t, toast, compact: true, rerender: renderAll, targetsFor: jobTargets });
+    const row = presetsRow(sel);
+    if (row) body.querySelector('h3').after(row);
+    enhanceAll(body);
+  }
   const out = app.platform.outLabel();
   $('#outInfo').textContent = t(out.key, { name: out.name });
   $('#outPick').hidden = !app.platform.canPickFolder;
   $('#outReset').hidden = out.key !== 'out.folder';
   $('#startAll').disabled = !app.jobs.some((j) => ['idle', 'failed', 'canceled'].includes(j.state) && j.to);
+  renderAllTo();
+}
+
+// «Всё в [формат]»: только форматы, доступные всем файлам очереди
+function renderAllTo() {
+  const slot = $('#allToSlot');
+  const ready = app.jobs.filter((j) => !['running', 'waiting'].includes(j.state));
+  const common = ready.length ? jobTargets(ready[0]).filter((x) => ready.every((j) => jobTargets(j).includes(x))) : [];
+  slot.innerHTML = '';
+  const show = common.length > 0 && ready.length >= 2;
+  slot.parentElement.querySelector('.q-allto').hidden = !show;
+  if (!show) return;
+  const same = ready.every((j) => j.to === ready[0].to) ? ready[0].to : '';
+  const b = formatButton(same, { id: 'allTo', label: same ? same.toUpperCase() : t('fmt.choose') });
+  b.addEventListener('click', (e) => { e.stopPropagation(); openFormatPicker(b, { list: common, value: same, t, title: t('q.allTo'), onPick: (x) => setTarget(ready, x) }); });
+  slot.append(b);
+}
+
+// Строка «Конвертировать [из] в [в]» - на главном выборе и над очередью
+function renderWanted() {
+  const desktop = app.platform.desktop;
+  for (const [fromId, toId] of [['#homeFromSlot', '#homeToSlot'], ['#dropFromSlot', '#dropToSlot']]) {
+    const fs = $(fromId), ts = $(toId);
+    fs.innerHTML = ''; ts.innerHTML = '';
+    const fromBtn = formatButton(app.wanted.from, { cls: 'from', label: app.wanted.from ? app.wanted.from.toUpperCase() : t('fmt.anyFile') });
+    const toList = app.wanted.from ? targetsFor(app.wanted.from, { desktop }) : allTargets({ desktop });
+    const toBtn = formatButton(app.wanted.to, { cls: 'to', label: app.wanted.to ? app.wanted.to.toUpperCase() : t('fmt.choose') });
+    fromBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openFormatPicker(fromBtn, { list: allSources(), value: app.wanted.from, t, title: t('fmt.from'), allowAny: true, onPick: (x) => {
+        app.wanted.from = x;
+        if (x && app.wanted.to && !targetsFor(x, { desktop }).includes(app.wanted.to)) app.wanted.to = '';
+        renderWanted();
+      } });
+    });
+    toBtn.addEventListener('click', (e) => { e.stopPropagation(); openFormatPicker(toBtn, { list: toList, value: app.wanted.to, t, title: t('fmt.to'), onPick: (x) => { app.wanted.to = x; renderWanted(); } }); });
+    fs.append(fromBtn); ts.append(toBtn);
+  }
+}
+
+// Фильтр окна выбора файлов: формат из строки «из» или файлы, которые берёт инструмент
+function setFileAccept(tool) {
+  const inp = $('#fileInput');
+  const exts = tool ? tool.accept : app.wanted.from ? [app.wanted.from] : null;
+  if (exts) inp.setAttribute('accept', exts.map((x) => (x.includes('/') ? x : `.${x}`)).join(','));
+  else inp.removeAttribute('accept');
+}
+
+function renderPopular() {
+  const box = $('#popular');
+  box.innerHTML = '';
+  for (const [a, b] of popularPairs({ desktop: app.platform.desktop })) {
+    const c = document.createElement('button');
+    c.type = 'button';
+    c.textContent = `${a.toUpperCase()} → ${b.toUpperCase()}`;
+    c.dataset.from = a; c.dataset.to = b;
+    c.addEventListener('click', () => { app.wanted = { from: a, to: b }; renderWanted(); setFileAccept(); pickFiles(); });
+    box.append(c);
+  }
+}
+
+async function pickFiles() {
+  if (app.platform.desktop) { const files = await window.formatbox.pickFiles(); if (files.length) addFiles(files); }
+  else $('#fileInput').click();
+}
+
+export function setView(v) {
+  closePopups();
+  app.view = v;
+  for (const [name, id] of [['convert', '#viewConvert'], ['editor', '#viewEditor'], ['tools', '#viewTools']]) $(id).hidden = name !== v;
+  for (const b of document.querySelectorAll('.tabs [data-view]')) b.setAttribute('aria-selected', String(b.dataset.view === v));
+  if (v === 'editor') app.editor?.show();
+  else app.editor?.hide();
+}
+
+function toolCtx() {
+  return {
+    t,
+    run: (tool) => {
+      if (tool.dialog) { $(tool.dialog).showModal(); return; }
+      if (tool.view) { closeMenu(tool.view); tool.onOpen?.(app); return; }
+      app.pendingTool = tool;
+      setFileAccept(tool);
+      pickFiles();
+    },
+  };
 }
 
 let renderPending = false;
@@ -258,29 +462,32 @@ function startJobs(list) {
 }
 
 function wire() {
-  $('#addFiles').addEventListener('click', async () => {
-    if (app.platform.desktop) { const files = await window.formatbox.pickFiles(); if (files.length) addFiles(files); }
-    else $('#fileInput').click();
-  });
+  $('#addFiles').addEventListener('click', (e) => { e.stopPropagation(); setFileAccept(); pickFiles(); });
   $('#fileInput').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
   const drop = $('#drop');
-  drop.addEventListener('click', () => $('#addFiles').click());
-  drop.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#addFiles').click(); });
-  for (const target of [drop, document.body]) {
-    target.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
-    target.addEventListener('dragleave', () => drop.classList.remove('over'));
+  const zones = [drop, $('#menuDrop')];
+  for (const zone of zones) {
+    zone.addEventListener('click', (e) => { if (!e.target.closest('button')) { setFileAccept(); pickFiles(); } });
+    zone.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target === zone) { setFileAccept(); pickFiles(); } });
+  }
+  for (const target of [...zones, document.body]) {
+    target.addEventListener('dragover', (e) => { e.preventDefault(); for (const z of zones) z.classList.add('over'); });
+    target.addEventListener('dragleave', () => { for (const z of zones) z.classList.remove('over'); });
     target.addEventListener('drop', (e) => {
       e.preventDefault(); e.stopPropagation();
-      drop.classList.remove('over');
+      for (const z of zones) z.classList.remove('over');
       if (e.dataTransfer?.files?.length) addFiles([...e.dataTransfer.files]);
     });
   }
+  for (const b of document.querySelectorAll('.tabs [data-view]')) b.addEventListener('click', () => setView(b.dataset.view));
+  $('#menuEditor').addEventListener('click', () => closeMenu('editor'));
+  $('#menuTools').addEventListener('click', () => closeMenu('tools'));
   $('#themeSel').addEventListener('change', (e) => setTheme(e.target.value));
   $('#menuTheme').addEventListener('change', (e) => setTheme(e.target.value));
   $('#langSel').addEventListener('change', (e) => setLanguage(e.target.value));
   for (const b of document.querySelectorAll('#menu .seg button')) b.addEventListener('click', () => setLanguage(b.dataset.lang));
-  $('#menuStart').addEventListener('click', () => closeMenu());
-  $('#menuAdd').addEventListener('click', () => $('#addFiles').click());
+  $('#menuStart').addEventListener('click', () => closeMenu('convert'));
+  $('#menuAdd').addEventListener('click', (e) => { e.stopPropagation(); setFileAccept(); pickFiles(); });
   $('#menuHelp').addEventListener('click', openHelp);
   $('#helpBtn').addEventListener('click', openHelp);
   $('#helpClose').addEventListener('click', () => $('#helpDlg').close());
@@ -294,18 +501,6 @@ function wire() {
   });
   $('#outPick').addEventListener('click', async () => { try { await app.platform.pickFolder(); } catch { /* отказ */ } renderAll(); });
   $('#outReset').addEventListener('click', () => { app.platform.resetFolder(); renderAll(); });
-  const menu = $('#toolsMenu');
-  $('#toolsBtn').addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; });
-  document.addEventListener('click', () => { menu.hidden = true; });
-  $('#toolJoin').addEventListener('click', () => {
-    const vids = selectedJobs().filter((j) => j.kind === 'video');
-    if (vids.length < 2) { toast(t('join.need')); return; }
-    const job = { id: app.nextId++, name: vids[0].name, size: vids.reduce((s, j) => s + j.size, 0), src: vids[0].src, ext: vids[0].ext, kind: 'join', parts: vids, to: 'mp4', opts: {}, state: 'idle', progress: 0, view: {} };
-    app.jobs.push(job);
-    app.selected = new Set([job.id]);
-    renderAll();
-  });
-  $('#toolText3d').addEventListener('click', () => $('#text3dDlg').showModal());
   $('#text3dDlg').addEventListener('close', () => {
     if ($('#text3dDlg').returnValue !== 'ok') return;
     const text = $('#text3dText').value.trim();
@@ -313,6 +508,7 @@ function wire() {
     const job = { id: app.nextId++, name: `${text.slice(0, 40)}.txt`, size: text.length, src: {}, ext: 'txt', kind: 'text3d', text, to: 'stl', opts: { heightMm: +$('#text3dHeight').value || 10 }, state: 'idle', progress: 0, view: {} };
     app.jobs.push(job);
     app.selected = new Set([job.id]);
+    closeMenu('convert');
     renderAll();
   });
   document.addEventListener('keydown', (e) => {
@@ -357,8 +553,11 @@ async function boot() {
   app.openMenu = openMenu;
   app.closeMenu = closeMenu;
   app.openHelp = openHelp;
+  app.editor = createEditor($('#editorRoot'), { app, t, toast });
   wire();
   applyI18n();
+  app.setView = setView;
+  setView(params.get('view') || 'convert');
   if (params.get('menu') !== '0') openMenu();
   document.body.dataset.ready = '1';
 }
