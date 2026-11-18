@@ -284,6 +284,8 @@ for (const theme of ['glass', 'light']) {
     const d = await page.locator('#helpDlg').boundingBox();
     expect(d.width).toBeGreaterThanOrEqual(358);
     expect(await page.locator('#helpDlg .help-body').evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+    // окно справки само не шире экрана: заголовок и текст с левого края (ряд разделов не раздувает окно)
+    expect(await page.locator('#helpDlg').evaluate((d) => [d.scrollWidth <= d.clientWidth + 1, d.querySelector('.help-title').getBoundingClientRect().left >= 0])).toEqual([true, true]);
     await page.keyboard.press('Escape');
     await page.click('#menuStart');
     await addFiles(page, 'clip.mp4', 'photo.jpg');
@@ -291,3 +293,70 @@ for (const theme of ['glass', 'light']) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   });
 }
+
+// Главная 18.11: у «Стекла» за меню цветные пятна, светлая была плоской серой. Фон за меню (вне карточки +40 px и выше
+// ленты) в обеих темах заметно цветной: разброс цвета ΔE (CIE76) от среднего > 4. Плоский серый даёт < 1.
+for (const theme of ['glass', 'light']) {
+  test(`фон стартового экрана с характером: ${theme}, 1920x1080 - цветные пятна, не плоский`, async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await openApp(page, { menu: true, theme, query: 'manual=1' });
+    const png = (await page.screenshot()).toString('base64');
+    const de = await page.evaluate(async (png) => {
+      const img = new Image();
+      img.src = 'data:image/png;base64,' + png;
+      await img.decode();
+      const cv = document.createElement('canvas');
+      cv.width = img.width; cv.height = img.height;
+      const cx = cv.getContext('2d', { willReadFrequently: true });
+      cx.drawImage(img, 0, 0);
+      const d = cx.getImageData(0, 0, cv.width, cv.height).data;
+      const card = document.querySelector('#menu .menu-card').getBoundingClientRect();
+      const beltTop = window.formatboxApp.menu.layout.top;
+      const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+      const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+      const lab = (i) => {
+        const [r, g, b] = [lin(d[i]), lin(d[i + 1]), lin(d[i + 2])];
+        const X = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505, Y = 0.2126 * r + 0.7152 * g + 0.0722 * b, Z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089;
+        return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
+      };
+      const k = img.width / innerWidth;
+      const vals = [];
+      for (let y = 4; y < beltTop; y += 8) for (let x = 4; x < innerWidth; x += 8) {
+        if (x > card.left - 40 && x < card.right + 40 && y > card.top - 40 && y < card.bottom + 40) continue;
+        vals.push(lab((Math.floor(y * k) * img.width + Math.floor(x * k)) * 4));
+      }
+      const m = [0, 1, 2].map((c) => vals.reduce((a, v) => a + v[c], 0) / vals.length);
+      return Math.sqrt(vals.reduce((a, v) => a + (v[0] - m[0]) ** 2 + (v[1] - m[1]) ** 2 + (v[2] - m[2]) ** 2, 0) / vals.length);
+    }, png);
+    expect(de).toBeGreaterThan(4);
+  });
+}
+
+// Главная 18.11: на 360 ряд разделов справки обрезан на «Вид...» без намёка. Чип либо целиком виден, либо рядом
+// видна стрелка «дальше», и она листает ряд.
+test('чипы справки на 360 не обрезаны молча: есть стрелка «дальше», она листает до последнего раздела', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openApp(page, { menu: true, query: 'manual=1' });
+  await page.click('#menuHelp');
+  const toc = page.locator('#helpDlg .help-toc');
+  const state = () => toc.evaluate((t) => {
+    const r = t.getBoundingClientRect();
+    const cut = [...t.querySelectorAll('button')].filter((b) => { const q = b.getBoundingClientRect(); return q.right > r.right + 0.5 || q.left < r.left - 0.5; }).length;
+    const more = document.querySelector('#helpDlg .help-more');
+    const vis = more && more.getClientRects().length > 0 && getComputedStyle(more).visibility !== 'hidden' && getComputedStyle(more).opacity !== '0';
+    return { cut, more: Boolean(vis), end: t.scrollLeft + t.clientWidth >= t.scrollWidth - 1 };
+  });
+  const s0 = await state();
+  expect(s0.cut).toBeGreaterThan(0);
+  expect(s0.more).toBe(true);
+  const more = page.locator('#helpDlg .help-more');
+  for (let i = 0; i < 12 && !(await state()).end; i++) {
+    if (await more.isVisible()) await more.click();
+    await page.waitForTimeout(400);   // плавная прокрутка
+  }
+  await expect.poll(async () => (await state()).end).toBe(true);
+  await expect.poll(async () => (await state()).more).toBe(false);
+  // на широком окне все чипы видны, стрелки нет
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => { const q = await state(); return [q.cut, q.more]; }).toEqual([0, false]);
+});
