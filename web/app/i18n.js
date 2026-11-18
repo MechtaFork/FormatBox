@@ -48,6 +48,10 @@ const RU = {
   'ffmpeg.loading': 'Загружаю ffmpeg (31 МБ, один раз)…', 'working': 'Работаю…', 'saved': 'Сохранено: {name}',
   'size.result': '{size} вместо {orig}', 'about': 'О программе', 'before': 'Как было',
   'credits': 'Код, тесты и документацию написал Claude (Anthropic) в Claude Code; идеи, проверка и решения - Алексея.',
+  'menu.start': 'Начать', 'menu.note': 'Файлы не покидают компьютер: всё считается здесь, без интернета.', 'menu.back': 'На стартовый экран',
+  'help': 'Как пользоваться', 'help.close': 'Закрыть',
+  'kind.video': 'Видео', 'kind.audio': 'Звук', 'kind.image': 'Картинки', 'kind.doc': 'Документы', 'kind.archive': 'Архивы', 'kind.mesh': '3D',
+  'note.litho': 'Литофания',
 };
 
 const EN = {
@@ -99,6 +103,11 @@ const EN = {
   'ffmpeg.loading': 'Loading ffmpeg (31 MB, once)…', 'working': 'Working…', 'saved': 'Saved: {name}',
   'size.result': '{size} instead of {orig}', 'about': 'About', 'before': 'Original',
   'credits': 'Code, tests and docs are written by Claude (Anthropic) in Claude Code; ideas, testing and decisions - Alexey.',
+  'menu.start': 'Start', 'menu.note': 'Files never leave your computer: everything is computed here, offline.', 'menu.back': 'To the start screen',
+  'help': 'How to use', 'help.close': 'Close',
+  'kind.video': 'Video', 'kind.audio': 'Audio', 'kind.image': 'Pictures', 'kind.doc': 'Documents', 'kind.archive': 'Archives', 'kind.mesh': '3D',
+  'note.litho': 'Lithophane',
+
 };
 
 export const DICTS = { ru: RU, en: EN };

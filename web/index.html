@@ -14,8 +14,35 @@
 <script src="theme-init.js"></script>
 </head>
 <body>
+<section id="menu" class="menu-screen" aria-labelledby="menuTitle" hidden>
+  <canvas id="menuScene" aria-hidden="true"></canvas>
+  <div class="menu-card glass">
+    <div class="menu-brand">
+      <img src="icon.svg" alt="" width="64" height="64">
+      <div>
+        <h1 id="menuTitle">FormatBox</h1>
+        <p class="menu-tagline" data-i18n="app.tagline"></p>
+      </div>
+    </div>
+    <ul class="menu-kinds">
+      <li data-kind="video" data-i18n="kind.video"></li><li data-kind="audio" data-i18n="kind.audio"></li><li data-kind="image" data-i18n="kind.image"></li><li data-kind="doc" data-i18n="kind.doc"></li><li data-kind="archive" data-i18n="kind.archive"></li><li data-kind="mesh" data-i18n="kind.mesh"></li>
+    </ul>
+    <div class="menu-actions">
+      <button id="menuStart" class="primary big" data-i18n="menu.start"></button>
+      <button id="menuAdd" class="big" data-i18n="add"></button>
+      <button id="menuHelp" class="big" data-i18n="help"></button>
+    </div>
+    <div class="menu-prefs">
+      <label class="select-wrap"><span class="dim" data-i18n="theme"></span> <select id="menuTheme" data-i18n-title="theme"></select></label>
+      <span class="grow"></span>
+      <div class="seg" role="group" data-i18n-title="lang"><button type="button" data-lang="ru">RU</button><button type="button" data-lang="en">EN</button></div>
+    </div>
+    <p class="menu-note dim" data-i18n="menu.note"></p>
+  </div>
+</section>
+
 <header class="top glass">
-  <div class="brand"><img src="icon.svg" alt="" width="28" height="28"><b>FormatBox</b></div>
+  <button type="button" id="brandBtn" class="brand" data-i18n-title="menu.back"><img src="icon.svg" alt="" width="28" height="28"><b>FormatBox</b></button>
   <button id="addFiles" class="primary" data-i18n="add"></button>
   <input id="fileInput" type="file" multiple hidden>
   <div class="menu">
@@ -31,6 +58,7 @@
     <option value="ru">Русский</option>
     <option value="en">English</option>
   </select>
+  <button type="button" id="helpBtn" class="icon" data-i18n-title="help">?</button>
 </header>
 
 <section id="drop" class="drop glass" tabindex="0"><span data-i18n="drop"></span></section>
@@ -69,6 +97,12 @@
     <label><span data-i18n="opt.heightMm"></span> <input id="text3dHeight" type="number" value="10" min="2" max="200"></label>
     <div class="row"><button value="cancel" data-i18n="cancel"></button><button id="text3dMake" value="ok" class="primary" data-i18n="text3d.make"></button></div>
   </form>
+</dialog>
+
+<dialog id="helpDlg" class="help glass" aria-labelledby="helpTitle">
+  <div class="help-head"><h2 id="helpTitle" class="help-title"></h2><button type="button" id="helpClose"></button></div>
+  <nav class="help-toc"></nav>
+  <div class="help-body" tabindex="0"></div>
 </dialog>
 
 <div id="toast" class="toast glass" hidden></div>

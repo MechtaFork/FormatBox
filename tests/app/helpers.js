@@ -8,7 +8,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 export const FIX = path.join(ROOT, 'tests', 'fixtures');
 
 // Невидимое окно (FORMATBOX_HIDDEN), своя папка настроек на каждый тест
-export async function launch({ userData, env = {} } = {}) {
+export async function launch({ userData, env = {}, menu = false } = {}) {
   const dir = userData || fs.mkdtempSync(path.join(os.tmpdir(), 'fb-app-'));
   const docs = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-docs-'));
   const app = await electron.launch({
@@ -19,6 +19,8 @@ export async function launch({ userData, env = {} } = {}) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.waitForSelector('body[data-ready="1"]');
+  // стартовый экран закрыт: старые законы работают с окном конвертера (меню проверяет menu.spec / app.spec)
+  if (!menu) await page.evaluate(() => window.formatboxApp.closeMenu());
   return { app, page, dir, docs, errors };
 }
 

@@ -6,9 +6,12 @@ import { detect, targetsFor, extOf } from '../core/formats.js';
 import { presetsFor, applyPreset } from '../core/presets.js';
 import { runJob, runJoin, runText3d, defaultTarget, releaseJob } from './run.js';
 import { renderPanel } from './panel.js';
+import { createMenuScene } from './menu.js';
+import { renderHelp } from './help.js';
 
 const $ = (sel) => document.querySelector(sel);
 const THEMES = ['glass', 'formal', 'light', 'night', 'warm'];
+const params = new URLSearchParams(location.search);
 const store = {
   get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage off */ } },
@@ -31,13 +34,54 @@ function applyI18n() {
   const cur = sel.value || store.get('fb.theme', 'glass');
   sel.innerHTML = THEMES.map((th) => `<option value="${th}">${t(`theme.${th}`)}</option>`).join('');
   sel.value = THEMES.includes(cur) ? cur : 'glass';
+  const mt = $('#menuTheme');
+  mt.innerHTML = sel.innerHTML;
+  mt.value = sel.value;
+  for (const b of document.querySelectorAll('#menu .seg button')) b.setAttribute('aria-pressed', String(b.dataset.lang === getLang()));
+  if ($('#helpDlg').open) renderHelp($('#helpDlg'), getLang(), t);
   renderAll();
+  app.menu?.relayout();
 }
 
 function setTheme(th) {
   if (th === 'glass') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = th;
   store.set('fb.theme', th);
+  $('#themeSel').value = th;
+  $('#menuTheme').value = th;
+  app.menu?.retheme();
+}
+
+function setLanguage(code) {
+  setLang(code);
+  store.set('fb.lang', code);
+  $('#langSel').value = getLang();
+  applyI18n();
+}
+
+// Стартовый экран: открыт при запуске (кроме ?menu=0), логотип в верхней строке возвращает к нему
+export function openMenu() {
+  const m = $('#menu');
+  m.hidden = false;
+  document.body.classList.add('menu-open');
+  app.menu.start();
+  $('#menuStart').focus();
+}
+
+export function closeMenu() {
+  const m = $('#menu');
+  if (m.hidden) return;
+  m.hidden = true;
+  document.body.classList.remove('menu-open');
+  app.menu.stop();
+}
+
+function openHelp() {
+  const dlg = $('#helpDlg');
+  renderHelp(dlg, getLang(), t);
+  if (!dlg.open) dlg.showModal();
+  dlg.querySelector('.help-body').scrollTop = 0;
+  $('#helpClose').focus();
 }
 
 export function toast(text, ms = 3200) {
@@ -72,6 +116,7 @@ export async function addFiles(list) {
     app.jobs.push(job);
     if (app.selected.size === 0) app.selected.add(job.id);
   }
+  if (list.length) closeMenu();
   renderAll();
 }
 
@@ -231,7 +276,16 @@ function wire() {
     });
   }
   $('#themeSel').addEventListener('change', (e) => setTheme(e.target.value));
-  $('#langSel').addEventListener('change', (e) => { setLang(e.target.value); store.set('fb.lang', e.target.value); applyI18n(); });
+  $('#menuTheme').addEventListener('change', (e) => setTheme(e.target.value));
+  $('#langSel').addEventListener('change', (e) => setLanguage(e.target.value));
+  for (const b of document.querySelectorAll('#menu .seg button')) b.addEventListener('click', () => setLanguage(b.dataset.lang));
+  $('#menuStart').addEventListener('click', () => closeMenu());
+  $('#menuAdd').addEventListener('click', () => $('#addFiles').click());
+  $('#menuHelp').addEventListener('click', openHelp);
+  $('#helpBtn').addEventListener('click', openHelp);
+  $('#helpClose').addEventListener('click', () => $('#helpDlg').close());
+  $('#brandBtn').addEventListener('click', openMenu);
+  addEventListener('resize', () => { if (!$('#menu').hidden) app.menu.resize(); });
   $('#startAll').addEventListener('click', () => startJobs(app.jobs.filter((j) => ['idle', 'failed', 'canceled'].includes(j.state))));
   $('#cancelAll').addEventListener('click', () => app.queue.cancelAll());
   $('#clearDone').addEventListener('click', () => {
@@ -262,6 +316,7 @@ function wire() {
     renderAll();
   });
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'F1') { e.preventDefault(); openHelp(); return; }
     if (e.key === 'Delete' && document.activeElement?.closest?.('#queue')) for (const j of selectedJobs()) if (!['running', 'waiting'].includes(j.state)) removeJob(j.id);
   });
 }
@@ -293,8 +348,18 @@ async function boot() {
     },
   });
   app.startSelected = startJobs;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  app.menu = createMenuScene($('#menuScene'), {
+    manual: params.get('manual') === '1', reduced, cardEl: $('#menu .menu-card'),
+    calm: params.get('menucalm') === '0' ? -150 : undefined,   // ?menucalm=0 - машина заходит под карточку: только закон-контроль
+    noteText: (k) => (k === 'litho' ? t('note.litho') : t(`preset.${k}`)),
+  });
+  app.openMenu = openMenu;
+  app.closeMenu = closeMenu;
+  app.openHelp = openHelp;
   wire();
   applyI18n();
+  if (params.get('menu') !== '0') openMenu();
   document.body.dataset.ready = '1';
 }
 
