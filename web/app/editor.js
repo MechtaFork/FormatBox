@@ -63,19 +63,22 @@ export function createEditor(root, { app, t, toast }) {
       <button type="button" id="edUndo" class="icon" data-tt="ed.undo">↶</button>
       <button type="button" id="edRedo" class="icon" data-tt="ed.redo">↷</button>
       <span class="sep"></span>
-      <span class="dim" data-t="ed.aspect"></span>
-      <div class="seg" id="edAspect" role="group"><button type="button" data-a="16:9">16:9</button><button type="button" data-a="9:16">9:16</button><button type="button" data-a="1:1">1:1</button></div>
+      <span class="ed-aspect"><span class="dim" data-t="ed.aspect"></span><span class="seg" id="edAspect" role="group"><button type="button" data-a="16:9">16:9</button><button type="button" data-a="9:16">9:16</button><button type="button" data-a="1:1">1:1</button></span></span>
+      <span class="ed-zoom"><button type="button" id="edZoomOut" class="icon" data-tt="ed.zoomOut">−</button><button type="button" id="edZoomIn" class="icon" data-tt="ed.zoomIn">+</button></span>
       <span class="grow"></span>
       <button type="button" id="edOpen" data-t="ed.open"></button>
       <button type="button" id="edSave" data-t="ed.save"></button>
       <button type="button" id="edExport" class="primary" data-t="ed.export"></button>
     </div>
-    <div class="ed-timeline surface" id="edTimeline">
-      <div class="ed-track ruler-row"><span class="ed-label"></span><div class="ed-ruler" id="edRuler"></div></div>
-      <div class="ed-track" data-track="video"><span class="ed-label" data-t="ed.trackVideo"></span><div class="ed-lane" id="laneVideo"></div></div>
-      <div class="ed-track" data-track="audio"><span class="ed-label" data-t="ed.trackAudio"></span><div class="ed-lane" id="laneAudio"></div></div>
-      <div class="ed-track" data-track="text"><span class="ed-label" data-t="ed.trackText"></span><div class="ed-lane" id="laneText"></div></div>
-      <div class="ed-playhead" id="edHead"></div>
+    <div class="ed-timeline surface ed-tl" id="edTimeline">
+      <div class="ed-labels"><span data-t="ed.trackVideo"></span><span data-t="ed.trackAudio"></span><span data-t="ed.trackText"></span></div>
+      <div class="ed-scroll"><div class="ed-inner" id="edInner">
+        <div class="ed-ruler" id="edRuler"></div>
+        <div class="ed-lane" id="laneVideo" data-track="video"></div>
+        <div class="ed-lane short" id="laneAudio" data-track="audio"></div>
+        <div class="ed-lane short" id="laneText" data-track="text"></div>
+        <div class="ed-playhead" id="edHead"></div>
+      </div></div>
     </div>
     <input type="file" id="edFile" accept="video/*,image/*" multiple hidden>
     <input type="file" id="edMusic" accept="audio/*" multiple hidden>
@@ -240,13 +243,18 @@ export function createEditor(root, { app, t, toast }) {
   function seek(s) { time = Math.max(0, Math.min(T.duration(P()), s)); if (playing) syncMedia(); draw(); }
 
   // ---------- таймлайн ----------
-  const pxPerSec = () => { const lane = $('#laneVideo'); return (lane.clientWidth || 600) / Math.max(10, T.duration(P()) * 1.1); };
+  // масштаб: 1 - всё видно целиком; «+» и Ctrl+колёсико - крупнее, дорожки листаются вбок
+  let zoom = 1;
+  const pxPerSec = () => { const sc = root.querySelector('.ed-scroll'); return ((sc.clientWidth || 600) / Math.max(10, T.duration(P()) * 1.1)) * zoom; };
   function placeHead() {
-    const lane = $('#laneVideo');
-    const head = $('#edHead');
-    const box = $('#edTimeline').getBoundingClientRect();
-    const lr = lane.getBoundingClientRect();
-    head.style.left = `${lr.left - box.left + time * pxPerSec()}px`;
+    $('#edHead').style.left = `${time * pxPerSec()}px`;
+  }
+  function setZoom(z, keepT = time) {
+    const sc = root.querySelector('.ed-scroll');
+    zoom = Math.max(1, Math.min(40, z));
+    renderTimeline();
+    placeHead();
+    sc.scrollLeft = Math.max(0, keepT * pxPerSec() - sc.clientWidth / 2);
   }
 
   function block(lane, { id, track, start, len, label, cls = '' }) {
@@ -281,8 +289,9 @@ export function createEditor(root, { app, t, toast }) {
     const ruler = $('#edRuler');
     ruler.innerHTML = '';
     const total = Math.max(10, T.duration(p) * 1.1);
+    $('#edInner').style.width = `${Math.max(root.querySelector('.ed-scroll').clientWidth, total * k)}px`;
     // шаг меток: не теснее 56 px
-    const step = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300].find((x) => x * k >= 56) || 600;
+    const step = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300].find((x) => x * k >= 64) || 600;
     for (let s = 0; s <= total; s += step) { const m = document.createElement('span'); m.style.left = `${s * k}px`; m.textContent = fmtT(s).replace(/\.0$/, ''); ruler.append(m); }
   }
 
@@ -398,9 +407,16 @@ export function createEditor(root, { app, t, toast }) {
       box.append(field('ed.textStart', numIn(it.start, 0.1, (v) => apply(T.updateText(p, id, { start: v })))));
       box.append(field('ed.textEnd', numIn(it.end, 0.1, (v) => apply(T.updateText(p, id, { end: v })))));
       box.append(field('ed.size', numIn(it.size, 2, (v) => apply(T.updateText(p, id, { size: v })), { min: 12, max: 200 })));
-      const col = document.createElement('input');
-      col.type = 'color'; col.value = it.color;
-      col.addEventListener('change', () => apply(T.updateText(p, id, { color: col.value })));
+      // свои образцы цвета вместо системного выбора
+      const col = document.createElement('span');
+      col.className = 'swatches';
+      for (const c of ['#ffffff', '#111111', '#ffd60a', '#ff4d6d', '#4cc9f0', '#80ed99', '#b388ff', '#ff9f1c']) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'swatch'; b.style.setProperty('--c', c);
+        b.setAttribute('aria-label', c); b.setAttribute('aria-pressed', String(it.color === c));
+        b.addEventListener('click', () => apply(T.updateText(p, id, { color: c })));
+        col.append(b);
+      }
       box.append(field('ed.color', col));
       box.append(field('ed.pos', selIn(it.pos, T.TEXT_POS.map((x) => [x, `ed.pos.${x}`]), (v) => apply(T.updateText(p, id, { pos: v })))));
       box.append(field('ed.font', selIn(it.font, T.FONTS.map((x) => [x, `ed.font.${x}`]), (v) => apply(T.updateText(p, id, { font: v })))));
@@ -424,6 +440,7 @@ export function createEditor(root, { app, t, toast }) {
     $('#edDelete').disabled = !findSel();
     $('#edSplit').disabled = T.splitAt(P(), time) === P();
     $('#edExport').disabled = exporting || !(T.duration(P()) > 0);
+    $('#edZoomOut').disabled = zoom <= 1;
     renderTimeline();
     renderInspector();
     draw();
@@ -530,6 +547,9 @@ export function createEditor(root, { app, t, toast }) {
     lane.addEventListener('pointerdown', (e) => { if (e.target === lane) { sel = null; seek((e.clientX - lane.getBoundingClientRect().left) / pxPerSec()); render(); } });
   }
   $('#edRuler').addEventListener('pointerdown', (e) => seek((e.clientX - $('#laneVideo').getBoundingClientRect().left) / pxPerSec()));
+  $('#edZoomIn').addEventListener('click', () => setZoom(zoom * 1.6));
+  $('#edZoomOut').addEventListener('click', () => setZoom(zoom / 1.6));
+  root.querySelector('.ed-scroll').addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.25 : 0.8)); } }, { passive: false });
   root.addEventListener('dragover', (e) => e.preventDefault());
   root.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); if (e.dataTransfer?.files?.length) addFiles([...e.dataTransfer.files]); });
   addEventListener('keydown', (e) => {

@@ -1,4 +1,5 @@
 // Выполнение одного задания: кто его делает (ffmpeg, поток ядра, LibreOffice) и куда кладётся результат.
+import { defaultTargetFor } from '../core/catalog.js';
 import { callWorker } from './worker-client.js';
 import { targetsFor } from '../core/formats.js';
 import { officeRoute } from '../core/docroute.js';
@@ -8,18 +9,7 @@ const AUDIO = ['mp3', 'wav', 'flac', 'ogg', 'opus', 'm4a', 'aiff'];
 const WEB_LIMIT = 1.8 * 1024 * 1024 * 1024;
 
 export function defaultTarget(job, platform) {
-  const list = targetsFor(job.ext, { desktop: platform.desktop });
-  const pick = (...prefs) => prefs.find((p) => list.includes(p)) || list[0] || null;
-  switch (job.kind) {
-    case 'video': return pick('mp4', 'webm');
-    case 'audio': return pick('mp3', 'wav');
-    case 'image': return pick(job.ext === 'png' ? 'webp' : 'png', 'jpg');
-    case 'doc': return pick(job.ext === 'pdf' ? 'docx' : 'pdf', 'txt');
-    case 'archive': return pick('zip', '7z');
-    case 'mesh': return pick('stl', '3mf');
-    case 'gcode': return 'gcode';
-    default: return null;
-  }
+  return defaultTargetFor(job.ext, { desktop: platform.desktop });
 }
 
 async function bytesOf(job, platform) {

@@ -35,11 +35,13 @@ export const RU2 = {
   'ed.in': 'Начало, с', 'ed.out': 'Конец, с', 'ed.len': 'Длина, с', 'ed.speed': 'Скорость', 'ed.volume': 'Громкость, %', 'ed.trans': 'Переход в клип', 'ed.transDur': 'Длина перехода, с',
   'ed.trans.none': 'Нет', 'ed.trans.fade': 'Затухание', 'ed.trans.slide': 'Сдвиг',
   'ed.start': 'С какой секунды', 'ed.fadeIn': 'Нарастание, с', 'ed.fadeOut': 'Затухание, с',
-  'ed.text': 'Текст подписи', 'ed.textStart': 'Показать с, с', 'ed.textEnd': 'Скрыть на, с', 'ed.size': 'Размер', 'ed.color': 'Цвет', 'ed.pos': 'Место', 'ed.font': 'Шрифт',
+  'ed.text': 'Текст подписи', 'ed.textStart': 'Показать с, с', 'ed.textEnd': 'До, с', 'ed.size': 'Размер', 'ed.color': 'Цвет', 'ed.pos': 'Место', 'ed.font': 'Шрифт',
   'ed.pos.top': 'Сверху', 'ed.pos.center': 'По центру', 'ed.pos.bottom': 'Снизу',
   'ed.font.sans': 'Без засечек', 'ed.font.serif': 'С засечками', 'ed.font.mono': 'Моноширинный', 'ed.font.round': 'Округлый',
   'ed.newText': 'Подпись', 'ed.exporting': 'Собираю видео… {p} %', 'ed.exported': 'Готово: {name}', 'ed.missing': 'Добавьте файлы проекта: {names}',
   'ed.badProject': 'Это не проект FormatBox', 'ed.saved': 'Проект сохранён', 'ed.nothingToExport': 'Пустой проект - нечего собирать',
+  'ph.auto': 'авто', 'ph.zero': '0', 'ph.none': 'без предела', 'ph.end': 'до конца', 'ph.wm': 'текст знака', 'ph.m600': 'например 2.4, 5',
+  'ed.zoomIn': 'Крупнее', 'ed.zoomOut': 'Мельче',
   'err.empty-project': 'Пустой проект', 'err.bad-project': 'Это не проект FormatBox',
 };
 
@@ -79,10 +81,12 @@ export const EN2 = {
   'ed.in': 'Start, s', 'ed.out': 'End, s', 'ed.len': 'Length, s', 'ed.speed': 'Speed', 'ed.volume': 'Volume, %', 'ed.trans': 'Transition into clip', 'ed.transDur': 'Transition length, s',
   'ed.trans.none': 'None', 'ed.trans.fade': 'Fade', 'ed.trans.slide': 'Slide',
   'ed.start': 'Starts at, s', 'ed.fadeIn': 'Fade in, s', 'ed.fadeOut': 'Fade out, s',
-  'ed.text': 'Caption text', 'ed.textStart': 'Show from, s', 'ed.textEnd': 'Hide at, s', 'ed.size': 'Size', 'ed.color': 'Colour', 'ed.pos': 'Position', 'ed.font': 'Font',
+  'ed.text': 'Caption text', 'ed.textStart': 'Show from, s', 'ed.textEnd': 'Until, s', 'ed.size': 'Size', 'ed.color': 'Colour', 'ed.pos': 'Position', 'ed.font': 'Font',
   'ed.pos.top': 'Top', 'ed.pos.center': 'Centre', 'ed.pos.bottom': 'Bottom',
   'ed.font.sans': 'Sans', 'ed.font.serif': 'Serif', 'ed.font.mono': 'Monospace', 'ed.font.round': 'Rounded',
   'ed.newText': 'Caption', 'ed.exporting': 'Building the video… {p} %', 'ed.exported': 'Done: {name}', 'ed.missing': 'Add the project files: {names}',
   'ed.badProject': 'This is not a FormatBox project', 'ed.saved': 'Project saved', 'ed.nothingToExport': 'Empty project - nothing to build',
+  'ph.auto': 'auto', 'ph.zero': '0', 'ph.none': 'no limit', 'ph.end': 'to the end', 'ph.wm': 'watermark text', 'ph.m600': 'e.g. 2.4, 5',
+  'ed.zoomIn': 'Zoom in', 'ed.zoomOut': 'Zoom out',
   'err.empty-project': 'Empty project', 'err.bad-project': 'Not a FormatBox project',
 };

@@ -68,3 +68,13 @@ export const POPULAR = [['mp4', 'mp3'], ['heic', 'jpg'], ['png', 'webp'], ['mov'
 export function popularPairs({ desktop = false } = {}) {
   return POPULAR.filter(([a, b]) => canConvert(a, b, { desktop }));
 }
+
+// Цель по умолчанию: полезная, не тот же формат (mp4 -> mp3, а не mp4 -> mp4), если есть другая
+const PREF = { video: ['mp4', 'mp3', 'webm'], audio: ['mp3', 'wav'], image: ['png', 'webp', 'jpg'], doc: ['pdf', 'docx', 'txt'], archive: ['zip', '7z'], mesh: ['stl', '3mf'] };
+export function defaultTargetFor(ext, { desktop = false } = {}) {
+  const kind = kindOf(ext);
+  if (kind === 'gcode') return 'gcode';
+  const list = targetsFor(ext, { desktop });
+  const other = list.filter((x) => x !== ext);
+  return (PREF[kind] || []).find((x) => other.includes(x)) || other[0] || list[0] || null;
+}

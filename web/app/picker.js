@@ -26,16 +26,22 @@ function place(pop, anchor, minW = 0) {
   const narrow = innerWidth < 600;
   pop.classList.toggle('sheet', narrow);
   if (narrow) return;
+  const M = 20;                                     // закон: всплывающее внутри окна и страницы с отступом >= 20 px
   const r = anchor.getBoundingClientRect();
-  const w = Math.max(minW, r.width);
-  pop.style.minWidth = `${w}px`;
+  const host = anchor.closest('.view, .menu-card')?.getBoundingClientRect();
+  const lo = Math.max(M, host ? host.left : M);
+  const hi = Math.min(innerWidth - M, host ? host.right : innerWidth - M);
+  pop.style.maxWidth = `${hi - lo}px`;
+  pop.style.minWidth = `${Math.min(hi - lo, Math.max(minW, r.width))}px`;
+  pop.style.maxHeight = `${innerHeight - 2 * M}px`;
   const pw = pop.offsetWidth, ph = pop.offsetHeight;
-  let left = Math.min(r.left, innerWidth - pw - 12);
-  left = Math.max(12, left);
+  // кнопка в правой половине - окно прижато к её правому краю, иначе к левому
+  let left = (r.left + r.right) / 2 > (lo + hi) / 2 ? r.right - pw : r.left;
+  left = Math.max(lo, Math.min(left, hi - pw));
   let top = r.bottom + 6;
-  if (top + ph > innerHeight - 12 && r.top - ph - 6 > 12) top = r.top - ph - 6;
+  if (top + ph > innerHeight - M && r.top - ph - 6 >= M) top = r.top - ph - 6;
   pop.style.left = `${left}px`;
-  pop.style.top = `${Math.max(12, Math.min(top, innerHeight - ph - 12))}px`;
+  pop.style.top = `${Math.max(M, Math.min(top, innerHeight - ph - M))}px`;
 }
 
 // list - доступные форматы, value - текущий; onPick(ext). t - перевод (kind.*, fmt.search, fmt.none, fmt.all)

@@ -54,3 +54,20 @@ test('закон: пара «из - в» верна ровно тогда, ко�
   for (const [a, b] of C.popularPairs()) assert.ok(C.canConvert(a, b));
   assert.ok(C.popularPairs().length >= 6);
 });
+
+test('закон: цель по умолчанию - доступная и не тот же формат, если есть другой (mp4 -> mp3, а не mp4)', () => {
+  for (const desktop of [false, true]) {
+    for (const ext of [...C.allSources(), 'gcode']) {
+      const to = C.defaultTargetFor(ext, { desktop });
+      const list = targetsFor(ext, { desktop });
+      if (ext === 'gcode') { assert.equal(to, 'gcode'); continue; }
+      if (!list.length) { assert.equal(to, null, ext); continue; }
+      assert.ok(list.includes(to), `${ext} -> ${to}`);
+      if (list.some((x) => x !== ext)) assert.notEqual(to, ext, `${ext}: та же цель`);
+    }
+  }
+  assert.equal(C.defaultTargetFor('mp4'), 'mp3');
+  assert.equal(C.defaultTargetFor('mov'), 'mp4');
+  assert.equal(C.defaultTargetFor('png'), 'webp');
+  assert.equal(C.defaultTargetFor('xyz'), null);
+});

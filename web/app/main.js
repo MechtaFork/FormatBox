@@ -185,7 +185,12 @@ function renderQueue() {
     const state = document.createElement('span');
     state.className = 'state';
     state.textContent = t(`state.${job.state}`);
-    meta.append(document.createTextNode(`${metaText(job)} · `), state);
+    const size = document.createElement('span');
+    size.textContent = metaText(job);
+    const dot = document.createElement('span');
+    dot.className = 'dot';
+    dot.textContent = ' · ';
+    meta.append(size, dot, state);
     main.append(name, meta);
     const conv = document.createElement('span');
     conv.className = 'j-conv';
@@ -349,6 +354,14 @@ export function renderAll() {
     renderPanel(body, sel, { app, t, toast, compact: true, rerender: renderAll, targetsFor: jobTargets });
     const row = presetsRow(sel);
     if (row) body.querySelector('h3').after(row);
+    // предпросмотр слева, поля справа (на узком - друг под другом)
+    const grid = document.createElement('div');
+    grid.className = 'settings-grid';
+    const right = document.createElement('div');
+    right.className = 'settings-fields';
+    right.append(...[...body.children].filter((e) => e.matches('.field:not(.sr-only), .group')));
+    grid.append(body.querySelector('#preview'), right);
+    body.querySelector('.row:has(#startSel)').before(grid);
     enhanceAll(body);
   }
   const out = app.platform.outLabel();

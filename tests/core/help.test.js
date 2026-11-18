@@ -28,9 +28,12 @@ test('закон: справка называет каждый вид «В 3D и
   for (const lang of LANGS) {
     const text = helpText(lang);
     const d = DICTS[lang];
-    const keys = Object.keys(d).filter((k) => /^to3d\.(?!none)/.test(k) || /^tool\./.test(k));
-    keys.push('add', 'start', 'startAll', 'cancelAll', 'clearDone', 'remove', 'save', 'show', 'out.pick', 'out.reset', 'presets', 'queue',
-      'opt.to', 'archive.list', 'archive.extract', 'tools', 'office.get', 'office.recheck', 'preview10', 'preview', 'before');
+    // виды «В 3D из картинки», названия инструментов (без строк-описаний), кнопки очереди, главного выбора и редактора
+    const keys = Object.keys(d).filter((k) => /^to3d\.(?!none)/.test(k) || /^tool\.[a-zA-Z0-9]+$/.test(k) || /^(nav|mode)\.[a-z]+$/.test(k)
+      || /^ed\.(addMedia|addMusic|addText|split|delete|undo|redo|aspect|save|open|export|in|out|len|speed|volume|trans|transDur|start|fadeIn|fadeOut|text|textStart|textEnd|size|color|pos|font)$/.test(k)
+      || /^ed\.(trans|pos)\.(?!none)/.test(k));
+    keys.push('home.pick', 'home.popular', 'q.addMore', 'q.settings', 'q.hide', 'q.convertAll', 'q.convertOne', 'q.allTo', 'cancelAll', 'clearDone', 'save', 'show', 'out.pick', 'out.reset', 'presets',
+      'archive.list', 'archive.extract', 'office.get', 'office.recheck', 'preview10', 'preview', 'before');
     for (const k of keys) assert.ok(text.includes(d[k]), `${lang}: нет «${d[k]}» (${k})`);
     for (const th of ['glass', 'formal', 'light', 'night', 'warm']) assert.ok(text.includes(d[`theme.${th}`]), `${lang}: тема ${th}`);
   }

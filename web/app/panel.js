@@ -19,7 +19,7 @@ const JOIN_FIELDS = new Set(['maxMb', 'maxPx', 'maxPxN', 'quality', 'fps']);
 // type: select | number | range | check | text; opts - [значение, ключ подписи]
 const FIELDS = [
   // GIF подгоняется пикселями, ICO - набором размеров: «до N МБ» к ним не применить
-  { id: 'maxMb', label: 'opt.maxMb', type: 'number', step: 0.1, min: 0, show: (j) => !['gif', 'ico'].includes(j.to) && (isVideoOut(j) || (isAudioOut(j) && !PCM.includes(j.to)) || isImageOut(j)),
+  { id: 'maxMb', label: 'opt.maxMb', ph: 'ph.none', type: 'number', step: 0.1, min: 0, show: (j) => !['gif', 'ico'].includes(j.to) && (isVideoOut(j) || (isAudioOut(j) && !PCM.includes(j.to)) || isImageOut(j)),
     get: (o) => (o.maxBytes ? +(o.maxBytes / MB).toFixed(3) : ''), set: (o, v) => { o.maxBytes = num(v) > 0 ? Math.floor(num(v) * MB) : undefined; } },
   { id: 'maxPx', label: 'opt.maxPx', type: 'select', show: (j) => isVideoOut(j) || isImageOut(j),
     options: [['', 'opt.any'], ['230400', '640×360'], ['921600', '1280×720 (0.9 МП)'], ['2073600', '1920×1080 (2 МП)'], ['3686400', '2560×1440'], ['8294400', '3840×2160 (8 МП)'], ['custom', '…']],
@@ -40,9 +40,9 @@ const FIELDS = [
     id: `crop-${side}`, label: `crop.${side}`, group: 'opt.crop', type: 'number', min: 0, max: 95, show: (j) => isVideoOut(j) || isImageOut(j),
     get: (o) => o.cropPct?.[side] ?? '', set: (o, v) => { o.cropPct = { ...(o.cropPct || {}), [side]: num(v) || 0 }; },
   })),
-  { id: 'trimFrom', label: 'trim.from', group: 'opt.trim', type: 'number', min: 0, step: 0.1, show: (j) => j.kind === 'video' || j.kind === 'audio',
+  { id: 'trimFrom', label: 'trim.from', ph: 'ph.zero', group: 'opt.trim', type: 'number', min: 0, step: 0.1, show: (j) => j.kind === 'video' || j.kind === 'audio',
     get: (o) => o.trim?.start ?? '', set: (o, v) => { o.trim = { ...(o.trim || {}), start: num(v) || 0 }; } },
-  { id: 'trimTo', label: 'trim.to', group: 'opt.trim', type: 'number', min: 0, step: 0.1, show: (j) => j.kind === 'video' || j.kind === 'audio',
+  { id: 'trimTo', label: 'trim.to', ph: 'ph.end', group: 'opt.trim', type: 'number', min: 0, step: 0.1, show: (j) => j.kind === 'video' || j.kind === 'audio',
     get: (o) => o.trim?.end ?? '', set: (o, v) => { o.trim = { ...(o.trim || {}), end: num(v) }; if (o.trim.end == null) delete o.trim.end; } },
   { id: 'rotate', label: 'opt.rotate', type: 'select', show: (j) => isVideoOut(j) || isImageOut(j),
     options: [['0', '0°'], ['90', '90°'], ['180', '180°'], ['270', '270°']], get: (o) => String(o.rotate || 0), set: (o, v) => { o.rotate = +v; } },
@@ -79,7 +79,7 @@ const FIELDS = [
   { id: 'stripMeta', label: 'opt.stripMeta', type: 'check', show: isImageOut, get: (o) => o.stripMeta !== false, set: (o, v) => { o.stripMeta = v; } },
   { id: 'removeBg', label: 'opt.removeBg', type: 'check', show: (j) => isImageOut(j) && ['png', 'webp', 'avif', 'ico'].includes(j.to), get: (o) => o.removeBg, set: (o, v) => { o.removeBg = v; } },
   { id: 'tolerance', label: 'opt.tolerance', type: 'range', min: 0, max: 100, show: (j) => isImageOut(j) && j.opts.removeBg, get: (o) => o.tolerance ?? 20, set: (o, v) => { o.tolerance = +v; } },
-  { id: 'wmText', label: 'opt.wmText', group: 'opt.watermark', type: 'text', show: isImageOut, get: (o) => o.watermark?.text || '', set: (o, v) => { o.watermark = v ? { ...(o.watermark || { opacity: 0.35 }), text: v } : undefined; } },
+  { id: 'wmText', label: 'opt.wmText', ph: 'ph.wm', group: 'opt.watermark', type: 'text', show: isImageOut, get: (o) => o.watermark?.text || '', set: (o, v) => { o.watermark = v ? { ...(o.watermark || { opacity: 0.35 }), text: v } : undefined; } },
   { id: 'wmOpacity', label: 'opt.wmOpacity', group: 'opt.watermark', type: 'range', min: 5, max: 100, show: (j) => isImageOut(j) && j.opts.watermark,
     get: (o) => Math.round((o.watermark?.opacity ?? 0.35) * 100), set: (o, v) => { o.watermark = { ...o.watermark, opacity: +v / 100 }; } },
   { id: 'wmTile', label: 'opt.wmTile', group: 'opt.watermark', type: 'check', show: (j) => isImageOut(j) && j.opts.watermark, get: (o) => o.watermark?.tile, set: (o, v) => { o.watermark = { ...o.watermark, tile: v }; } },
@@ -105,10 +105,29 @@ const FIELDS = [
     get: (o) => o.material || 'PLA', set: (o, v) => { o.material = v; } },
   { id: 'infill', label: 'opt.infill', type: 'number', min: 0, max: 100, show: (j) => j.kind === 'mesh', get: (o) => o.infill ?? 20, set: (o, v) => { o.infill = num(v); } },
   { id: 'price', label: 'opt.price', type: 'number', min: 0, step: 50, show: (j) => j.kind === 'mesh', get: (o) => o.pricePerKg ?? 1500, set: (o, v) => { o.pricePerKg = num(v); } },
-  { id: 'm600', label: 'opt.m600', type: 'text', hint: 'm600.hint', show: (j) => j.kind === 'gcode', get: (o) => (o.heights || []).join(', '),
+  { id: 'm600', label: 'opt.m600', ph: 'ph.m600', type: 'text', hint: 'm600.hint', show: (j) => j.kind === 'gcode', get: (o) => (o.heights || []).join(', '),
     set: (o, v) => { o.heights = String(v).split(/[,;\s]+/).map((s) => +s.replace(',', '.')).filter((x) => x > 0); } },
   { id: 'textHeight', label: 'opt.heightMm', type: 'number', min: 2, max: 300, show: (j) => j.kind === 'text3d', get: (o) => o.heightMm ?? 10, set: (o, v) => { o.heightMm = num(v); } },
 ];
+
+// Свой плеер предпросмотра: кнопка, полоса времени, время (системная панель <video controls> не нужна)
+function miniPlayer(media, t) {
+  const fmt = (s) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00');
+  const play = el('button', { type: 'button', class: 'icon mp-play', 'aria-label': t('ed.play') });
+  const bar = el('input', { type: 'range', min: 0, max: 1000, value: 0, 'aria-label': t('preview') });
+  const time = el('span', { class: 'dim mp-time', text: '0:00' });
+  const icon = () => {
+    play.innerHTML = media.paused ? '<svg width="14" height="14" viewBox="0 0 16 16"><path d="M4 2.5v11l9.5-5.5z" fill="currentColor"/></svg>' : '<svg width="14" height="14" viewBox="0 0 16 16"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z" fill="currentColor"/></svg>';
+    play.setAttribute('aria-label', t(media.paused ? 'ed.play' : 'ed.pause'));
+  };
+  const upd = () => { time.textContent = `${fmt(media.currentTime)} / ${fmt(media.duration)}`; if (media.duration) bar.value = Math.round((media.currentTime / media.duration) * 1000); };
+  play.addEventListener('click', () => { if (media.paused) media.play().catch(() => {}); else media.pause(); });
+  bar.addEventListener('input', () => { if (media.duration) media.currentTime = (bar.value / 1000) * media.duration; });
+  for (const ev of ['play', 'pause', 'ended']) media.addEventListener(ev, icon);
+  for (const ev of ['timeupdate', 'loadedmetadata', 'durationchange']) media.addEventListener(ev, upd);
+  icon();
+  return el('div', { class: 'mini-player' }, play, bar, time);
+}
 
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
@@ -146,7 +165,7 @@ function control(f, value, t, onSet) {
     wrap.append(r, out);
     return wrap;
   }
-  const i = el('input', { id, type: f.type === 'text' ? 'text' : 'number', min: f.min, max: f.max, step: f.step || 'any', value: value ?? '' });
+  const i = el('input', { id, type: f.type === 'text' ? 'text' : 'number', min: f.min, max: f.max, step: f.step || 'any', value: value ?? '', placeholder: t(f.ph || (f.group === 'opt.crop' ? 'ph.zero' : 'ph.auto')) });
   i.addEventListener('change', () => onSet(i.value, true));
   return i;
 }
@@ -197,7 +216,8 @@ export function renderPanel(root, jobs, ctx) {
   }
   for (const [g, rows] of groups) {
     if (!g) { root.append(...rows); continue; }
-    const fs = el('fieldset', {}, el('legend', { text: t(g) }));
+    // группа - карточкой с заголовком (не системная рамка fieldset)
+    const fs = el('div', { class: 'group', role: 'group', 'aria-label': t(g) }, el('h4', { text: t(g) }));
     const line = el('div', { class: 'row' }, ...rows);
     fs.append(line);
     root.append(fs);
@@ -228,13 +248,16 @@ async function fillPreview(box, job, ctx) {
       const before = el('img', { src: res.beforeUrl, alt: 'before', id: 'imgBefore' });
       const after = el('img', { src: res.afterUrl, alt: 'after', id: 'imgAfter' });
       const sizeText = t('size.result', { size: humanSize(res.bytes), orig: humanSize(job.size) });
-      box.append(el('div', { class: 'row' }, el('b', { text: t('preview') }), el('span', { id: 'previewSize', class: 'dim', text: `${res.width}×${res.height} · ${sizeText}` })), after, el('details', {}, el('summary', { text: t('before') }), before));
+      // «Как было» - своя кнопка-переключатель (не системный details)
+      before.hidden = true;
+      const tog = el('button', { type: 'button', class: 'toggle-before', 'aria-expanded': 'false', text: t('before'), onclick: () => { before.hidden = !before.hidden; tog.setAttribute('aria-expanded', String(!before.hidden)); } });
+      box.append(el('div', { class: 'row' }, el('b', { text: t('preview') }), el('span', { id: 'previewSize', class: 'dim', text: `${res.width}×${res.height} · ${sizeText}` })), after, el('div', { class: 'row' }, tog), before);
     } else if ((job.kind === 'audio' || job.kind === 'video') && (job.opts.chip || job.opts.remix)) {
       box.innerHTML = '';
       // готовый предпросмотр живёт в задании: панель перерисовывается (соседнее задание кончилось),
       // а звук остаётся, пока не поменялись настройки
       const key = JSON.stringify(job.opts);
-      const audio = el('audio', { controls: true, id: 'audioPreview', 'data-job': job.id });
+      const audio = el('audio', { id: 'audioPreview', 'data-job': job.id, preload: 'auto' });
       if (job.view.audio?.key === key) audio.src = job.view.audio.url;
       const btn = el('button', { id: 'preview10', text: t('preview10'), onclick: async () => {
         btn.disabled = true; btn.textContent = t('working');
@@ -246,7 +269,7 @@ async function fillPreview(box, job, ctx) {
         } catch (e) { ctx.toast(t(`err.${e.message}`)); }
         finally { btn.disabled = false; btn.textContent = t('preview10'); }
       } });
-      box.append(el('div', { class: 'row' }, btn), audio);
+      box.append(el('div', { class: 'row' }, btn), audio, miniPlayer(audio, t));
     } else if (job.kind === 'mesh') {
       const info = await inspectMesh(job, app.platform);
       if (stale() || !info) return;
@@ -288,7 +311,8 @@ async function fillPreview(box, job, ctx) {
     } else if (job.kind === 'video' && job.src.file && !app.platform.desktop) {
       box.innerHTML = '';
       if (!job.view.url) job.view.url = URL.createObjectURL(job.src.file);
-      box.append(el('video', { src: job.view.url, controls: true, preload: 'metadata', id: 'videoPreview' }));
+      const v = el('video', { src: job.view.url, preload: 'metadata', id: 'videoPreview', playsinline: true });
+      box.append(v, miniPlayer(v, t));
     } else box.innerHTML = '';
   } catch (e) {
     // предпросмотр прерван отменой задания в том же потоке - просто нечего показать

@@ -257,6 +257,12 @@ test('закон плана ffmpeg: вход на каждый клип, кус�
     assert.equal((g.match(/xfade=/g) || []).length, withOv);
     assert.equal((g.match(/concat=n=2:v=1/g) || []).length, Math.max(0, p.video.length - 1 - withOv));
     assert.equal((g.match(/overlay=0:0/g) || []).length, p.text.length);
+    // переход начинается там, где на таймлайне начинается клип, и длится его перекрытие
+    const lay = T.layout(p);
+    const fades = [...g.matchAll(/xfade=transition=\w+:duration=([\d.]+):offset=([\d.]+)/g)].map((m) => [+m[1], +m[2]]);
+    const want = lay.filter((x) => x.overlap > 0).map((x) => [x.overlap, x.start]);
+    assert.equal(fades.length, want.length);
+    fades.forEach(([d, o], i) => { assert.ok(Math.abs(d - want[i][0]) < 2e-3 && Math.abs(o - want[i][1]) < 2e-3, `переход ${i}: ${d}@${o} вместо ${want[i]}`); });
     // каждая метка, которую читают, где-то создана
     const made = new Set();
     for (const seg of g.split(';')) {
