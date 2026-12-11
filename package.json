@@ -5,9 +5,9 @@
   "private": true,
   "type": "module",
   "description": "FormatBox: video, audio, images, documents, archives and 3D in one converter - in the browser or on the desktop, offline",
-  "author": "ALEXalesha",
+  "author": "MechtaFork",
   "license": "MIT",
-  "homepage": "https://alexalesha.github.io/FormatBox/",
+  "homepage": "https://mechtafork.github.io/FormatBox/",
   "main": "electron/main.js",
   "scripts": {
     "vendor": "node tools/vendor.js",
@@ -45,7 +45,7 @@
   "build": {
     "appId": "com.alexalesha.formatbox",
     "productName": "FormatBox",
-    "copyright": "Copyright (c) 2026 ALEXalesha",
+    "copyright": "Copyright (c) 2026 MechtaFork",
     "directories": {
       "output": "dist"
     },
