@@ -12,7 +12,9 @@ export default [
   { name: 'help: a format is not named', file: 'web/core/help.js', from: "'Читает MP3, WAV, FLAC, OGG, OPUS, M4A, AAC, AIFF, WMA.", to: "'Читает MP3, WAV, FLAC, OGG, OPUS, M4A, AAC, AIFF.", test: help },
   { name: 'help: a preset is not named', file: 'web/core/help.js', from: '«Звук NES» и «Звук Game Boy»', to: '«Звук Game Boy»', test: help },
   { name: 'help: en lacks a section', file: 'web/core/help.js', from: "  { id: 'faq', title: 'Questions', text: [", to: "  { id: 'qa', title: 'Questions', text: [", test: help },
-  { name: 'help: a tool is not named', file: 'web/core/help.js', from: "'Отдельно: меню «Инструменты» → «Текст в 3D» -", to: "'Отдельно: меню «Инструменты» → надпись -", test: help },
+  // 11.12: прежний образец (убрать «Текст в 3D» из одной строки справки) стал равносилен - с 18.11 раздел «Инструменты»
+  // называет инструмент второй раз. Теперь как в жизни: у инструмента новое имя, а справка о нём молчит
+  { name: 'help: a tool is not named', file: 'web/app/i18n.js', from: "'tool.text3d': 'Текст в 3D',", to: "'tool.text3d': 'Объёмный текст',", test: help },
   { name: 'menu: no start screen', file: 'web/app/main.js', from: "  if (params.get('menu') !== '0') openMenu();", to: '', app, grep: 'старт - стартовый экран' },
   { name: 'menu: start does not close', file: 'web/app/main.js', from: "  $('#menuStart').addEventListener('click', () => closeMenu('convert'));", to: "  $('#menuStart').addEventListener('click', () => {});", app, grep: 'старт - стартовый экран' },
   { name: 'menu: added files keep the menu open', file: 'web/app/main.js', from: "  if (list.length) closeMenu('convert');", to: '', app, grep: 'перетаскивание на стартовом' },
@@ -25,7 +27,8 @@ export default [
   { name: 'menu: dim text on the card', file: 'web/app.css', from: '.menu-card .dim { color: var(--text); }', to: '', app, grep: 'читаются: тема light' },
   { name: 'help: no F1', file: 'web/app/main.js', from: "    if (e.key === 'F1') { e.preventDefault(); openHelp(); return; }", to: '', app, grep: 'справка: из меню' },
   { name: 'help: a panel field is not named', file: 'web/core/help.js', from: ' (поле «Проценты»)', to: '', app, grep: 'каждое поле панели' },
-  { name: 'arrows: chevron glued to the text', file: 'web/app.css', from: 'appearance: none; padding-right: 40px;', to: 'appearance: none; padding-right: 30px;', app, grep: 'стрелки с воздухом' },
+  // 11.12: системных списков на виду нет с 18.11 (свои кнопки .dd-btn/.fmt-btn) - ломаем воздух у своей галочки
+  { name: 'arrows: chevron glued to the edge', file: 'web/app.css', from: 'height: 34px; padding: 0 14px 0 12px; text-align: left;', to: 'height: 34px; padding: 0 4px 0 12px; text-align: left;', app, grep: 'стрелки с воздухом' },
   { name: 'arrows: number spinners back', file: 'web/app.css', from: 'input[type="number"] { width: 92px; -moz-appearance: textfield; appearance: textfield; }', to: 'input[type="number"] { width: 92px; }', app, grep: 'стрелки с воздухом' },
   { name: 'phone: help not full screen', file: 'web/app.css', from: '  dialog.help { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; margin: 0; }', to: '', app, grep: 'телефон 360x640 \\(glass\\)' },  // было '\(' - в JS-строке это просто «(», -g находил 0 тестов, а код 1 считался «убит»
   { name: 'menu: light theme flat grey again', file: 'web/app.css', from: ':root[data-theme="light"] .menu-screen {', to: ':root[data-theme="none"] .menu-screen {', app, grep: 'характером: light' },
