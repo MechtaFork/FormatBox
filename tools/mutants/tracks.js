@@ -46,14 +46,14 @@ const E = 'web/app/editor.js';
 const app = 'tests/web/tracks.spec.js';
 export const windowMutants = [
   { name: 'tracks win: overlay not drawn', file: E, from: '    for (const { o, srcT } of K.overlaysAt(p, time)) drawOverlay(o, srcT);\n', to: '', app, grep: 'поверх: в кадре' },
-  { name: 'tracks win: overlay ignores opacity', file: E, from: '    cx.globalAlpha = o.opacity;', to: '    cx.globalAlpha = 1;', app, grep: 'поверх: в кадре' },
+  { name: 'tracks win: overlay ignores opacity', file: E, from: '    cx.globalAlpha = alpha * (over ? c.opacity : f.opacity);', to: '    cx.globalAlpha = alpha * (over ? 1 : f.opacity);', app, grep: 'поверх: в кадре' },
   { name: 'tracks win: overlay at the playhead ignored', file: E, from: "{ track: overlayTarget(p), start: time });", to: "{ track: overlayTarget(p), start: 0 });", app, grep: 'поверх: в кадре' },
   { name: 'tracks win: head heights off', file: 'web/app.css', from: '.ed-th.overlay { height: 52px; }', to: '.ed-th.overlay { height: 44px; }', app, grep: 'шапки дорожек' },
   { name: 'tracks win: no placeholder slot', file: E, from: "      if (!tg) { const ph = document.createElement('span'); ph.className = 'ed-tbtn ph'; hd.append(ph); continue; }", to: '      if (!tg) continue;', app, grep: 'шапки дорожек на одной высоте со своими полосами, сколько дорожек ни добавь \\(1600\\)' },
   { name: 'tracks win: locked clip drags', file: E, from: "    if (K.isLocked(P(), track, id)) { sels = [{ track, id }]; render(); return; }\n", to: '', app, grep: 'замок' },
   { name: 'tracks win: locked inspector editable', file: E, from: "    if (locked) for (const el of box.querySelectorAll('input, select, textarea, button')) el.disabled = true;\n", to: '', app, grep: 'замок' },
   { name: 'tracks win: mute button does nothing', file: E, from: '      b.addEventListener(\'click\', () => apply(K.setTrack(P(), tr.id, { [key]: !tr[key] })));', to: "      b.addEventListener('click', () => {});", app, grep: 'заглушить' },
-  { name: 'tracks win: detach button missing', file: E, from: "      if (it.hasAudio && !it.audioOff && it.kind === 'video') box.append(actBtn('ed.detach', () => apply(K.detachAudio(p, 'video', id))));\n", to: '', app, grep: 'заглушить' },
+  { name: 'tracks win: detach button missing', file: E, from: "      if (it.hasAudio && !it.audioOff && it.kind === 'video' && !it.reverse && !it.curve) box.append(actBtn('ed.detach', () => apply(K.detachAudio(p, 'video', id))));\n", to: '', app, grep: 'заглушить' },
   { name: 'tracks win: drop on other lane ignored', file: E, from: '        if (lane && lane.dataset.tid && K.ITEMS_OF[lane.dataset.kind] === track) next = K.moveToTrack(next, track, id, lane.dataset.tid);', to: '', app, grep: 'перенос' },
   { name: 'tracks win: overlay file not exported', file: E, from: '        files.push({ name, bytes });\n        names.overlay.push(name);', to: '        names.overlay.push(name);', app, grep: 'экспорт с «поверх»' },
 ];

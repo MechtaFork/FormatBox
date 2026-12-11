@@ -4,6 +4,7 @@ import * as T from '../core/timeline.js';
 import { exportPlan } from '../core/editplan.js';
 import { snapPoints, snap, snapSpan } from '../core/snap.js';
 import * as K from '../core/tracks.js';
+import * as F from '../core/clipfx.js';
 import { thumbTimes, peaks, peakSlice, waveHeight, shuttle, keyAction, removeSelection, toggleSelect } from '../core/strip.js';
 import { enhanceAll } from './picker.js';
 
@@ -278,34 +279,59 @@ export function createEditor(root, { app, t, toast }) {
     return [w, hh];
   }
 
-  function drawMedia(clip, srcT, alpha = 1, dx = 0) {
-    const m = media.get(clip.src);
+  // Клип в кадре со свойствами этапа 3: кадрирование, поворот, отражение, место, размер, прозрачность (тот же
+  // прямоугольник frameRect, что и в экспорте); у «поверх» ещё хромакей и режим наложения
+  const COMPOSITE = { normal: 'source-over', multiply: 'multiply', screen: 'screen', overlay: 'overlay', darken: 'darken', lighten: 'lighten', add: 'lighter' };
+  const keyCanvas = document.createElement('canvas');
+  function drawClip(c, srcT, { alpha = 1, dx = 0, over = false } = {}) {
+    const m = media.get(c.src);
     const [W, H] = [canvas.width, canvas.height];
-    if (!m) { cx.fillStyle = '#222'; cx.globalAlpha = alpha; cx.fillRect(dx, 0, W, H); cx.globalAlpha = 1; return; }
-    const el = m.el;
-    if (m.kind === 'video' && !(rate > 0) && Math.abs(el.currentTime - srcT) > 0.04) { try { el.currentTime = srcT; } catch { /* ещё не готов */ } }
-    const iw = el.videoWidth || el.naturalWidth || W, ih = el.videoHeight || el.naturalHeight || H;
-    const k = Math.min(W / iw, H / ih);
-    const w = iw * k, hh = ih * k;
-    cx.globalAlpha = alpha;
-    try { cx.drawImage(el, dx + (W - w) / 2, (H - hh) / 2, w, hh); } catch { /* кадр ещё не декодирован */ }
-    cx.globalAlpha = 1;
+    const f = F.fx(c);
+    const el = m?.el;
+    if (m && m.kind === 'video' && !(rate > 0) && Math.abs(el.currentTime - srcT) > 0.04) { try { el.currentTime = srcT; } catch { /* ещё не готов */ } }
+    const iw = (el && (el.videoWidth || el.naturalWidth)) || 16, ih = (el && (el.videoHeight || el.naturalHeight)) || 9;
+    let cw = iw * (1 - f.crop.l - f.crop.r), ch = ih * (1 - f.crop.t - f.crop.b);
+    if (f.rot % 180) [cw, ch] = [ch, cw];
+    const r = over ? K.overlayRect(c, cw, ch, W, H) : F.frameRect(c, iw, ih, W, H);
+    cx.save();
+    cx.globalAlpha = alpha * (over ? c.opacity : f.opacity);
+    if (over) cx.globalCompositeOperation = COMPOSITE[f.blend] || 'source-over';
+    if (!m) { cx.fillStyle = '#333'; cx.fillRect(dx + r.x, r.y, r.w, r.h); cx.restore(); return r; }
+    // источник: кадрированный кусок; хромакей - через свой холст
+    const sx = iw * f.crop.l, sy = ih * f.crop.t, sw = iw * (1 - f.crop.l - f.crop.r), sh = ih * (1 - f.crop.t - f.crop.b);
+    let img = el, ix = sx, iy = sy;
+    if (over && f.key) {
+      keyCanvas.width = Math.max(1, Math.round(sw)); keyCanvas.height = Math.max(1, Math.round(sh));
+      const g = keyCanvas.getContext('2d', { willReadFrequently: true });
+      try {
+        g.drawImage(el, sx, sy, sw, sh, 0, 0, keyCanvas.width, keyCanvas.height);
+        const d = g.getImageData(0, 0, keyCanvas.width, keyCanvas.height);
+        const kr = parseInt(f.key.color.slice(1, 3), 16), kg = parseInt(f.key.color.slice(3, 5), 16), kb = parseInt(f.key.color.slice(5, 7), 16);
+        const lo = f.key.sim * 441, hi = lo + Math.max(1, f.key.soft * 441);
+        for (let i = 0; i < d.data.length; i += 4) {
+          const dist = Math.hypot(d.data[i] - kr, d.data[i + 1] - kg, d.data[i + 2] - kb);
+          if (dist < hi) d.data[i + 3] = dist <= lo ? 0 : Math.round((d.data[i + 3] * (dist - lo)) / (hi - lo));
+        }
+        g.putImageData(d, 0, 0);
+        img = keyCanvas; ix = 0; iy = 0;
+      } catch { /* кадр ещё не готов */ }
+    }
+    const iw2 = img === keyCanvas ? keyCanvas.width : sw, ih2 = img === keyCanvas ? keyCanvas.height : sh;
+    cx.translate(dx + r.x + r.w / 2, r.y + r.h / 2);
+    cx.rotate((f.rot * Math.PI) / 180);
+    cx.scale(f.flipH ? -1 : 1, f.flipV ? -1 : 1);
+    const [dw, dh] = f.rot % 180 ? [r.h, r.w] : [r.w, r.h];
+    try { cx.drawImage(img, ix, iy, iw2, ih2, -dw / 2, -dh / 2, dw, dh); } catch { /* кадр ещё не декодирован */ }
+    cx.restore();
+    return r;
   }
+  const drawMedia = (clip, srcT, alpha = 1, dx = 0) => drawClip(clip, srcT, { alpha, dx });
 
   // Поверх: вписать в кадр, scale, центр в (x, y), прозрачность - тот же прямоугольник, что и в экспорте
   function drawOverlay(o, srcT) {
     const m = media.get(o.src);
     const [W, H] = [canvas.width, canvas.height];
-    const el = m?.el;
-    const iw = el ? el.videoWidth || el.naturalWidth || 16 : 16, ih = el ? el.videoHeight || el.naturalHeight || 9 : 9;
-    const r = K.overlayRect(o, iw, ih, W, H);
-    cx.globalAlpha = o.opacity;
-    if (!m) { cx.fillStyle = '#333'; cx.fillRect(r.x, r.y, r.w, r.h); }
-    else {
-      if (m.kind === 'video' && !(rate > 0) && Math.abs(el.currentTime - srcT) > 0.04) { try { el.currentTime = srcT; } catch { /* */ } }
-      try { cx.drawImage(el, r.x, r.y, r.w, r.h); } catch { /* */ }
-    }
-    cx.globalAlpha = 1;
+    const r = drawClip(o, srcT, { over: true });
     if (isSel('overlay', o.id)) { cx.strokeStyle = '#ffd60a'; cx.lineWidth = Math.max(2, W / 400); cx.strokeRect(r.x, r.y, r.w, r.h); }
   }
 
@@ -318,6 +344,12 @@ export function createEditor(root, { app, t, toast }) {
     if (f) {
       if (f.b && f.type === 'slide') { drawMedia(f.a, f.aT, 1, -f.mix * W); drawMedia(f.b, f.bT, 1, (1 - f.mix) * W); }
       else { drawMedia(f.a, f.aT); if (f.b) drawMedia(f.b, f.bT, f.mix); }
+      // выбранный главный клип в кадре - рамка (его можно тянуть мышью прямо в просмотре)
+      if (isSel('video', f.a.id) && !F.isPlainFx(f.a)) {
+        const m = media.get(f.a.src); const el = m?.el;
+        const rr = F.frameRect(f.a, (el && (el.videoWidth || el.naturalWidth)) || 16, (el && (el.videoHeight || el.naturalHeight)) || 9, W, H);
+        cx.strokeStyle = '#ffd60a'; cx.lineWidth = Math.max(2, W / 400); cx.strokeRect(rr.x, rr.y, rr.w, rr.h);
+      }
     }
     for (const { o, srcT } of K.overlaysAt(p, time)) drawOverlay(o, srcT);
     for (const x of T.textsAt(p, time)) drawCaption(cx, x, W, H);
@@ -714,7 +746,8 @@ export function createEditor(root, { app, t, toast }) {
         box.append(field('ed.trans', selIn(it.trans?.type || '', [['', 'ed.trans.none'], ['fade', 'ed.trans.fade'], ['slide', 'ed.trans.slide']], (v) => apply(T.setTransition(p, id, v, it.trans?.dur ?? 0.5)))));
         if (it.trans) box.append(field('ed.transDur', numIn(it.trans.dur, 0.1, (v) => apply(T.setTransition(p, id, it.trans.type, v)), { min: 0.1, max: T.TRANS_MAX })));
       }
-      if (it.hasAudio && !it.audioOff && it.kind === 'video') box.append(actBtn('ed.detach', () => apply(K.detachAudio(p, 'video', id))));
+      if (it.hasAudio && !it.audioOff && it.kind === 'video' && !it.reverse && !it.curve) box.append(actBtn('ed.detach', () => apply(K.detachAudio(p, 'video', id))));
+      fxFields(box, 'video', it, p);
     } else if (sel.track === 'overlay') {
       box.append(field('ed.start', numIn(it.start, 0.1, (v) => apply(K.updateOverlay(p, id, { start: v })))));
       if (it.kind === 'image') box.append(field('ed.len', numIn(it.out - it.in, 0.1, (v) => apply(K.updateOverlay(p, id, { out: it.in + v })), { min: T.MIN_LEN })));
@@ -728,7 +761,8 @@ export function createEditor(root, { app, t, toast }) {
       box.append(field('ed.posY', numIn(it.y * 100, 1, (v) => apply(K.updateOverlay(p, id, { y: v / 100 })), { max: 100 })));
       box.append(field('ed.scale', numIn(it.scale * 100, 5, (v) => apply(K.updateOverlay(p, id, { scale: v / 100 })), { min: 5, max: 400 })));
       box.append(field('ed.opacity', numIn(it.opacity * 100, 5, (v) => apply(K.updateOverlay(p, id, { opacity: v / 100 })), { max: 100 })));
-      if (it.hasAudio && !it.audioOff) box.append(actBtn('ed.detach', () => apply(K.detachAudio(p, 'overlay', id))));
+      if (it.hasAudio && !it.audioOff && !it.reverse && !it.curve) box.append(actBtn('ed.detach', () => apply(K.detachAudio(p, 'overlay', id))));
+      fxFields(box, 'overlay', it, p);
     } else if (sel.track === 'audio') {
       box.append(field('ed.start', numIn(it.start, 0.1, (v) => apply(T.updateAudio(p, id, { start: v })))));
       box.append(field('ed.in', numIn(it.in, 0.1, (v) => apply(T.updateAudio(p, id, { in: v, out: it.out })), { max: it.dur })));
@@ -764,10 +798,51 @@ export function createEditor(root, { app, t, toast }) {
     enhanceAll(box);
   }
 
+  // Свойства этапа 3: повтор, стоп-кадр, реверс, кривая скорости, поворот, отражения, кадрирование, место/размер/
+  // прозрачность главного клипа, у «поверх» - режим наложения и хромакей
+  function fxFields(box, items, it, p) {
+    const id = it.id;
+    const f = F.fx(it);
+    const set = (patch) => apply(K.setFx(p, items, id, patch));
+    const row = document.createElement('div');
+    row.className = 'ed-acts';
+    const b = (key, fn, pressed) => { const x = actBtn(key, fn); x.dataset.fx = key; if (pressed !== undefined) x.setAttribute('aria-pressed', String(pressed)); row.append(x); return x; };
+    b('ed.duplicate', () => apply(K.duplicate(p, items, id)));
+    if (items === 'video' && it.kind === 'video') b('ed.freeze', () => apply(K.freezeAt(p, time)));
+    b('ed.rotate', () => set({ rot: f.rot + 90 }));
+    b('ed.flipH', () => set({ flipH: !f.flipH }), f.flipH);
+    b('ed.flipV', () => set({ flipV: !f.flipV }), f.flipV);
+    if (it.kind === 'video') b('ed.reverse', () => set({ reverse: !f.reverse }), f.reverse);
+    box.append(row);
+    if (it.kind === 'video') box.append(field('ed.curve', selIn(f.curve || '', [['', 'ed.curve.none'], ...Object.keys(F.CURVES).map((k) => [k, `ed.curve.${k}`])], (v) => set({ curve: v || null }))));
+    if (items === 'video') {
+      box.append(field('ed.posX', numIn(f.x * 100, 1, (v) => set({ x: v / 100 }), { max: 100 })));
+      box.append(field('ed.posY', numIn(f.y * 100, 1, (v) => set({ y: v / 100 }), { max: 100 })));
+      box.append(field('ed.scale', numIn(f.scale * 100, 5, (v) => set({ scale: v / 100 }), { min: 5, max: 400 })));
+      box.append(field('ed.opacity', numIn(f.opacity * 100, 5, (v) => set({ opacity: v / 100 }), { max: 100 })));
+    }
+    for (const side of ['l', 't', 'r', 'b']) box.append(field(`ed.crop.${side}`, numIn(f.crop[side] * 100, 1, (v) => set({ crop: { [side]: v / 100 } }), { max: F.CROP_MAX * 100 })));
+    if (items === 'overlay') {
+      box.append(field('ed.blend', selIn(f.blend, F.BLENDS.map((x) => [x, `ed.blend.${x}`]), (v) => set({ blend: v }))));
+      const keys = document.createElement('span');
+      keys.className = 'swatches';
+      for (const [c, key] of [['', 'ed.key.off'], ['#00ff00', 'ed.key.green'], ['#0000ff', 'ed.key.blue']]) {
+        const x = document.createElement('button');
+        x.type = 'button'; x.className = c ? 'swatch' : 'swatch none'; if (c) x.style.setProperty('--c', c);
+        x.setAttribute('aria-label', t(key)); x.title = t(key); x.dataset.key = c || 'off';
+        x.setAttribute('aria-pressed', String((f.key?.color || '') === c));
+        x.addEventListener('click', () => set({ key: c ? { color: c, sim: f.key?.sim ?? 0.3, soft: f.key?.soft ?? 0.1 } : null }));
+        keys.append(x);
+      }
+      box.append(field('ed.key', keys));
+      if (f.key) box.append(field('ed.keySim', numIn(f.key.sim * 100, 1, (v) => set({ key: { ...f.key, sim: v / 100 } }), { min: 1, max: 100 })));
+    }
+  }
+
   const SPEED_OPTS = [['0.25', '×0.25'], ['0.5', '×0.5'], ['0.75', '×0.75'], ['1', '×1'], ['1.5', '×1.5'], ['2', '×2'], ['3', '×3'], ['4', '×4']];
   function actBtn(key, fn) {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'ed-act'; b.textContent = t(key);
+    b.type = 'button'; b.className = 'ed-act'; b.textContent = t(key); b.dataset.act = key;
     b.addEventListener('click', fn);
     return b;
   }
@@ -903,6 +978,67 @@ export function createEditor(root, { app, t, toast }) {
       render();
     }
   }
+
+  // ---------- мышь в просмотре ----------
+  // Щелчок по картинке выбирает то, что сверху (поверх, потом главный клип); тянуть - место (x, y), колёсико над
+  // выбранным - размер. Одна правка в истории на одно перетаскивание.
+  function hitAt(px, py) {
+    const p = P();
+    const [W, H] = [canvas.width, canvas.height];
+    const dims = (c) => { const el = media.get(c.src)?.el; return [(el && (el.videoWidth || el.naturalWidth)) || 16, (el && (el.videoHeight || el.naturalHeight)) || 9]; };
+    const inside = (r) => px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+    for (const { o } of K.overlaysAt(p, time).reverse()) {
+      const [iw, ih] = dims(o);
+      const f = F.fx(o);
+      let cw = iw * (1 - f.crop.l - f.crop.r), ch = ih * (1 - f.crop.t - f.crop.b);
+      if (f.rot % 180) [cw, ch] = [ch, cw];
+      if (inside(K.overlayRect(o, cw, ch, W, H))) return { track: 'overlay', id: o.id };
+    }
+    const fr = K.trackOf(p, K.MAIN).hidden ? null : T.frameAt(p, Math.min(time, T.videoDuration(p)));
+    if (fr && inside(F.frameRect(fr.a, ...dims(fr.a), W, H))) return { track: 'video', id: fr.a.id };
+    return null;
+  }
+  const toCanvas = (e) => { const b = canvas.getBoundingClientRect(); return [((e.clientX - b.left) / b.width) * canvas.width, ((e.clientY - b.top) / b.height) * canvas.height]; };
+  const placeOf = (q, s) => (s.track === 'overlay' ? q.overlay.find((x) => x.id === s.id) : F.fx(q.video.find((x) => x.id === s.id)));
+  const movePlace = (q, s, patch) => (s.track === 'overlay' ? K.updateOverlay(q, s.id, patch) : K.setFx(q, 'video', s.id, patch));
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    const [px, py] = toCanvas(e);
+    const hit = hitAt(px, py);
+    if (!hit) return;
+    sels = [hit];
+    selTrack = K.itemTrack(P(), hit.track, hit.id)?.id || null;
+    if (K.isLocked(P(), hit.track, hit.id)) { render(); return; }
+    e.preventDefault();
+    const p0 = P();
+    const s0 = placeOf(p0, hit);
+    let next = p0;
+    canvas.setPointerCapture?.(e.pointerId);
+    const move = (ev) => {
+      const [qx, qy] = toCanvas(ev);
+      next = movePlace(p0, hit, { x: s0.x + (qx - px) / canvas.width, y: s0.y + (qy - py) / canvas.height });
+      h = { ...h, present: next };
+      draw();
+    };
+    const up = () => {
+      canvas.removeEventListener('pointermove', move);
+      canvas.removeEventListener('pointerup', up);
+      h = { ...h, present: p0 };
+      apply(next);
+    };
+    canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('pointerup', up);
+    render();
+  });
+  canvas.addEventListener('wheel', (e) => {
+    const s = primary();
+    if (!s || !['overlay', 'video'].includes(s.track) || K.isLocked(P(), s.track, s.id)) return;
+    const hit = hitAt(...toCanvas(e));
+    if (!hit || hit.track !== s.track || hit.id !== s.id) return;
+    e.preventDefault();
+    const cur = placeOf(P(), s).scale;
+    apply(movePlace(P(), s, { scale: Math.round(cur * (e.deltaY < 0 ? 1.05 : 1 / 1.05) * 1000) / 1000 }));
+  }, { passive: false });
 
   // ---------- кнопки и клавиши ----------
   $('#edPlay').addEventListener('click', () => setPlaying(!playingNow()));

@@ -127,7 +127,7 @@ test('заглушить дорожку: в экспорт звук не идё�
   await page.locator('.ed-th.main .ed-tbtn.muted').click();
   // отделить звук clip.mp4
   await page.locator('.ed-clip.video').first().click();
-  await page.locator('#edInsp .ed-act').click();
+  await page.locator('#edInsp [data-act="ed.detach"]').click();
   const p = await E(page, () => window.formatboxApp.editor.project);
   expect(p.video[0].audioOff).toBe(true);
   const a = p.audio.find((x) => x.name === 'clip.mp4');
