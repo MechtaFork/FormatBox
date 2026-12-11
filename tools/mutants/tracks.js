@@ -19,7 +19,8 @@ export default [
   { name: 'tracks: detach keeps clip sound', file: K, from: "  const off = (x) => (x.id === id ? { ...x, audioOff: true } : x);", to: '  const off = (x) => x;', test: T },
   { name: 'tracks: detached sound at zero', file: K, from: "  const start = items === 'video' ? layout(q).find((x) => x.id === id).start : c.start;", to: '  const start = 0;', test: T },
   { name: 'tracks: detached sound without speed', file: K, from: 'in: c.in, out: c.out, speed: c.speed, start,', to: 'in: c.in, out: c.out, speed: 1, start,', test: T },
-  { name: 'tracks: detach onto locked track', file: K, from: "tracksOf(q, 'audio').find((x) => !x.locked);", to: "tracksOf(q, 'audio')[0];", test: T },
+  // 12.12: прежний мутант (первая дорожка вместо незапертой) ловила проверка ниже - равносильный; теперь бьём саму проверку
+  { name: 'tracks: detach onto locked track', file: K, from: "  if (!t || t.kind !== 'audio' || t.locked) { q = addTrack(q, 'audio');", to: "  if (!t || t.kind !== 'audio') { q = addTrack(q, 'audio');", test: T },
   { name: 'tracks: muted track still heard', file: K, from: '  return !t || t.muted ? 0 : t.volume;', to: '  return !t ? 0 : t.volume;', test: T },
   { name: 'timeline: main lock ignored by trim', file: L, from: "  if (!p.video.some((c) => c.id === id) || mainLocked(p)) return p;\n  return { ...p, video: p.video.map", to: '  if (!p.video.some((c) => c.id === id)) return p;\n  return { ...p, video: p.video.map', test: T },
   { name: 'timeline: split on locked main', file: L, from: 'export function splitAt(p, t) {\n  if (mainLocked(p)) return p;', to: 'export function splitAt(p, t) {', test: T },
@@ -50,7 +51,8 @@ export const windowMutants = [
   { name: 'tracks win: overlay at the playhead ignored', file: E, from: "{ track: overlayTarget(p), start: time });", to: "{ track: overlayTarget(p), start: 0 });", app, grep: 'поверх: в кадре' },
   { name: 'tracks win: head heights off', file: 'web/app.css', from: '.ed-th.overlay { height: 52px; }', to: '.ed-th.overlay { height: 44px; }', app, grep: 'шапки дорожек' },
   { name: 'tracks win: no placeholder slot', file: E, from: "      if (!tg) { const ph = document.createElement('span'); ph.className = 'ed-tbtn ph'; hd.append(ph); continue; }", to: '      if (!tg) continue;', app, grep: 'шапки дорожек на одной высоте со своими полосами, сколько дорожек ни добавь \\(1600\\)' },
-  { name: 'tracks win: locked clip drags', file: E, from: "    if (K.isLocked(P(), track, id)) { sels = [{ track, id }]; render(); return; }\n", to: '', app, grep: 'замок' },
+  // 12.12: «запертый тянется» равносилен - ядро само не даёт править; бьём вид запертой дорожки
+  { name: 'tracks win: locked lane not marked', file: E, from: "${tr.locked ? ' locked' : ''}", to: '', app, grep: 'замок' },
   { name: 'tracks win: locked inspector editable', file: E, from: "    if (locked) for (const el of box.querySelectorAll('input, select, textarea, button')) el.disabled = true;\n", to: '', app, grep: 'замок' },
   { name: 'tracks win: mute button does nothing', file: E, from: '      b.addEventListener(\'click\', () => apply(K.setTrack(P(), tr.id, { [key]: !tr[key] })));', to: "      b.addEventListener('click', () => {});", app, grep: 'заглушить' },
   { name: 'tracks win: detach button missing', file: E, from: "      if (it.hasAudio && !it.audioOff && it.kind === 'video' && !it.reverse && !it.curve) box.append(actBtn('ed.detach', () => apply(K.detachAudio(p, 'video', id))));\n", to: '', app, grep: 'заглушить' },

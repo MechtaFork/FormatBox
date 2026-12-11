@@ -31,11 +31,13 @@ test('просмотр: «поверх» тянется мышью (место �
   const o = await overlay(page, 'photo.jpg');
   const [x, y] = await at(page, o.x, o.y);
   const b = await page.locator('#edCanvas').boundingBox();
+  const past0 = await E(page, () => window.formatboxApp.editor.history.past.length);
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 0.2 * b.width, y + 0.1 * b.height, { steps: 8 });
   await page.mouse.up();
   const n = await E(page, () => window.formatboxApp.editor.project.overlay[0]);
+  expect(await E(page, () => window.formatboxApp.editor.history.past.length)).toBe(past0 + 1);
   expect(n.x).toBeCloseTo(0.7, 2);
   expect(n.y).toBeCloseTo(0.6, 2);
   const [x2, y2] = await at(page, n.x, n.y);

@@ -137,11 +137,13 @@ test('J/K/L: L - вперёд, ещё L - вдвое быстрее, K - сто�
   await page.keyboard.press('l');
   let a = await st();
   expect(a.r).toBe(1);
+  await expect(page.locator('#edRate')).toBeHidden();               // ×1 - метки нет
   await page.waitForTimeout(300);
   let b = await st();
   expect(b.t).toBeGreaterThan(a.t);
   await page.keyboard.press('l');
   expect((await st()).r).toBe(2);
+  await expect(page.locator('#edRate')).toBeVisible();
   await expect(page.locator('#edRate')).toHaveText('×2');
   await page.keyboard.press('k');
   a = await st();

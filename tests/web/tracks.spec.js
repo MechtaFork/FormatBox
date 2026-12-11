@@ -75,6 +75,7 @@ for (const width of [1600, 380]) {
         n: [heads.length, lanes.length], kinds: [heads.map((h) => h.dataset.tid).join(), lanes.map((l) => l.dataset.tid).join()],
         off: Math.max(...heads.map((h, i) => Math.abs(mid(h) - mid(lanes[i])))),
         tiny: btns.filter((b) => b.width < 18 || b.height < 18).length,
+        cols: ['locked', 'muted', 'hidden'].map((k) => new Set([...document.querySelectorAll(`#edLabels .ed-tbtn.${k}`)].map((b) => Math.round(b.getBoundingClientRect().left))).size),
         tracks: window.formatboxApp.editor.project.tracks.length,
       };
     });
@@ -83,6 +84,7 @@ for (const width of [1600, 380]) {
     expect(r.kinds[0]).toBe(r.kinds[1]);
     expect(r.off).toBeLessThan(2);
     expect(r.tiny).toBe(0);
+    expect(r.cols).toEqual([1, 1, 1]);                               // каждый значок - в своём столбце
   });
 }
 

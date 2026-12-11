@@ -174,6 +174,8 @@ test('звук отдельно: кусок на дорожке звука та�
     let lockedAll = p;
     for (const t of K.tracksOf(p, 'audio')) lockedAll = K.setTrack(lockedAll, t.id, { locked: true });
     const z = K.detachAudio(lockedAll, items, c.id);
+    const named = K.detachAudio(lockedAll, items, c.id, { track: K.firstTrack(lockedAll, 'audio').id });
+    assert.ok(!K.trackOf(named, named.audio.at(-1).track).locked, 'названа запертая - кладётся на новую');
     assert.ok(!K.trackOf(z, z.audio.at(-1).track).locked);
   }
 });
@@ -283,6 +285,7 @@ test('план v2: вход на каждый предмет (кроме заг�
     let p = project(r);
     for (const t of p.tracks) if (r() < 0.25) p = K.setTrack(p, t.id, { muted: r() < 0.5, hidden: r() < 0.5, volume: r() < 0.2 ? 0 : 0.5 + r() });
     if (r() < 0.4 && p.video[0].hasAudio && !K.trackOf(p, K.MAIN).locked) p = K.detachAudio(p, 'video', p.video[0].id);
+    for (const x of p.audio) if (r() < 0.5) p = T.updateAudio(p, x.id, { speed: pick(r, [0.5, 1.5, 2, 3]) });
     const plan = exportPlan(p, filesOf(p));
     const g = plan.args[plan.args.indexOf('-filter_complex') + 1];
     const tp = (id) => K.trackOf(p, id);
@@ -296,6 +299,12 @@ test('план v2: вход на каждый предмет (кроме заг�
     const order = K.tracksOf(p, 'overlay').map((t) => t.id);
     const drawn = [...g.matchAll(/\]\[o(\d+)\]overlay/g)].map((m) => p.overlay[+m[1]].track);
     for (let i = 1; i < drawn.length; i++) assert.ok(order.indexOf(drawn[i - 1]) <= order.indexOf(drawn[i]), 'снизу вверх');
+    // скорость куска звука - atempo в его цепочке (метка [mK])
+    p.audio.forEach((a, k) => {
+      const seg = g.split(';').find((x) => x.endsWith(`[m${k}]`));
+      if (!seg) return;
+      assert.equal(/atempo=/.test(seg), Math.abs((a.speed || 1) - 1) > 1e-9, `скорость звука ${k}`);
+    });
     // звук отключённого клипа и заглушённой главной не звучит
     const main = tp(K.MAIN);
     p.video.forEach((c, i) => {

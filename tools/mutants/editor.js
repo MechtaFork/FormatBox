@@ -59,7 +59,8 @@ const win = [
   { name: 'editor: ctrl-click replaces selection', file: E, from: '    const add = e.ctrlKey || e.metaKey || e.shiftKey;', to: '    const add = false;', app, grep: 'выделение нескольких' },
   { name: 'editor: delete only the last selected', file: E, from: '    const next = removeSelection(P(), sels);', to: '    const next = removeSelection(P(), sels.slice(-1));', app, grep: 'выделение нескольких' },
   { name: 'editor: select all only video', file: E, from: "    sels = ['video', 'audio', 'text'].flatMap(", to: "    sels = ['video'].flatMap(", app, grep: 'выделение нескольких' },
-  { name: 'editor: S through a grey button', file: E, from: '    split: () => apply(T.splitAt(P(), time)),', to: "    split: () => $('#edSplit').click(),", app, grep: 'клавиши' },
+  // 12.12: «S через кнопку» стал равносильным после починки серой кнопки (draw обновляет её) - теперь S режет не там
+  { name: 'editor: S splits at a fixed place', file: E, from: '    split: () => apply(T.splitAt(P(), time)),', to: '    split: () => apply(T.splitAt(P(), 0.5)),', app, grep: 'клавиши' },
   { name: 'editor: split button not refreshed on seek', file: E, from: '    $(\'#edSplit\').disabled = T.splitAt(p, time) === p;\n  }', to: '  }', app, grep: 'Разрезать' },
 ];
 
