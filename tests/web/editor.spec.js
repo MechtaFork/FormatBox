@@ -16,6 +16,7 @@ async function load(page, { music = true } = {}) {
 
 // Перетащить клип звука так, чтобы его начало встало на шкале в секунду at (мышью, шагами, как человек)
 async function dragAudioTo(page, at) {
+  await page.locator('.ed-clip.audio').scrollIntoViewIfNeeded();
   const box = await page.locator('.ed-clip.audio').boundingBox();
   const { k, start } = await page.evaluate(() => ({ k: window.formatboxApp.editor.pxPerSec(), start: window.formatboxApp.editor.project.audio[0].start }));
   const x = box.x + box.width / 2, y = box.y + box.height / 2;

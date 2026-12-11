@@ -3,6 +3,7 @@
 import * as T from '../core/timeline.js';
 import { exportPlan } from '../core/editplan.js';
 import { snapPoints, snap, snapSpan } from '../core/snap.js';
+import * as K from '../core/tracks.js';
 import { thumbTimes, peaks, peakSlice, waveHeight, shuttle, keyAction, removeSelection, toggleSelect } from '../core/strip.js';
 import { enhanceAll } from './picker.js';
 
@@ -39,6 +40,7 @@ export function createEditor(root, { app, t, toast }) {
   let rate = 0;                 // скорость просмотра: 0 - стоит, 1 - играет, J/K/L - назад и быстрее
   let sels = [];                // выделенное: [{ track: 'video'|'audio'|'text', id }], последнее - в «Свойствах»
   let magnet = true;            // N - прилипание к краям и отметке
+  let selTrack = null;          // выбранная дорожка (свойства дорожки, куда класть «поверх»)
   let raf = 0;
   let last = 0;
   let exporting = false;
@@ -67,11 +69,12 @@ export function createEditor(root, { app, t, toast }) {
     </div>
     <div class="ed-bar surface">
       <button type="button" id="edAddMedia" class="primary">+ <span data-t="ed.addMedia"></span></button>
+      <button type="button" id="edAddOverlay">+ <span data-t="ed.addOverlay"></span></button>
       <button type="button" id="edAddMusic">+ <span data-t="ed.addMusic"></span></button>
       <button type="button" id="edAddText">+ <span data-t="ed.addText"></span></button>
       <span class="sep"></span>
-      <button type="button" id="edSplit" data-t="ed.split"></button>
-      <button type="button" id="edDelete" data-t="ed.delete"></button>
+      <button type="button" id="edSplit" class="icon" data-tt="ed.splitTip"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="4" cy="4" r="2"/><circle cx="4" cy="12" r="2"/><path d="M5.6 5.2 14 12M5.6 10.8 14 4"/></svg></button>
+      <button type="button" id="edDelete" class="icon" data-tt="ed.deleteTip"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4M6.8 6.5v5M9.2 6.5v5"/></svg></button>
       <button type="button" id="edUndo" class="icon" data-tt="ed.undo">↶</button>
       <button type="button" id="edRedo" class="icon" data-tt="ed.redo">↷</button>
       <button type="button" id="edMagnet" class="icon" data-tt="ed.magnet" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3.5 2.5v5a4.5 4.5 0 0 0 9 0v-5"/><path d="M2 3h3M11 3h3" stroke-width="2.6"/></svg></button>
@@ -85,18 +88,17 @@ export function createEditor(root, { app, t, toast }) {
       </span>
     </div>
     <div class="ed-timeline surface ed-tl" id="edTimeline">
-      <div class="ed-labels"><span data-t="ed.trackVideo"></span><span data-t="ed.trackAudio"></span><span data-t="ed.trackText"></span></div>
+      <div class="ed-labels" id="edLabels"></div>
       <div class="ed-scroll"><div class="ed-inner" id="edInner">
         <div class="ed-ruler" id="edRuler"></div>
-        <div class="ed-lane" id="laneVideo" data-track="video"></div>
-        <div class="ed-lane short" id="laneAudio" data-track="audio"></div>
-        <div class="ed-lane short" id="laneText" data-track="text"></div>
+        <div id="edLanes" class="ed-lanes"></div>
         <div class="ed-playhead" id="edHead"></div>
         <div class="ed-snapline" id="edSnap" hidden></div>
       </div></div>
     </div>
     <input type="file" id="edFile" accept="video/*,image/*" multiple hidden>
     <input type="file" id="edMusic" accept="audio/*" multiple hidden>
+    <input type="file" id="edOverlayFile" accept="video/*,image/*" multiple hidden>
     <input type="file" id="edProj" accept=".fbproj,.json,application/json" hidden>`;
 
   const canvas = $('#edCanvas');
@@ -110,7 +112,7 @@ export function createEditor(root, { app, t, toast }) {
     render();
   }
   const exists = (s) => P()[s.track].some((x) => x.id === s.id);
-  const pruneSel = () => { sels = sels.filter(exists); };
+  const pruneSel = () => { sels = sels.filter(exists); if (selTrack && !K.trackOf(P(), selTrack)) selTrack = null; };
   const isSel = (track, id) => sels.some((s) => s.track === track && s.id === id);
   // в «Свойствах» - последнее выделенное (одно)
   const primary = () => sels[sels.length - 1] || null;
@@ -228,7 +230,7 @@ export function createEditor(root, { app, t, toast }) {
     cv.dataset.peak = top.toFixed(3);
   }
 
-  async function addFiles(list) {
+  async function addFiles(list, { overlay = false } = {}) {
     let p = P();
     for (const item of list) {
       let file = item instanceof File ? item : item.file || item.src?.file;
@@ -246,10 +248,26 @@ export function createEditor(root, { app, t, toast }) {
         media.get(key).path = srcPath;
         if (missing) { p = T.attachSource(p, file.name, key); continue; }
         if (kind === 'audio') p = T.addAudio(p, { src: key, name: file.name, dur: media.get(key).dur, start: 0 });
+        else if (overlay) p = K.addOverlay(p, { src: key, name: file.name, kind, dur: media.get(key).dur }, { track: overlayTarget(p), start: time });
         else p = T.addClip(p, { src: key, name: file.name, kind, dur: media.get(key).dur });
       } catch { toast(`${file.name}: ${t('err.unsupported')}`); }
     }
     apply(p);
+  }
+
+  // Куда класть «поверх»: выбранная дорожка поверх, если не заперта, иначе первая незапертая (нет - новая)
+  function overlayTarget(p) {
+    const t = selTrack && K.trackOf(p, selTrack);
+    if (t && t.kind === 'overlay' && !t.locked) return t.id;
+    return K.tracksOf(p, 'overlay').find((x) => !x.locked)?.id;
+  }
+
+  // Звук для дорожки звука - свой <audio> на файл (отделённый звук видео не дёргает картинку того же файла)
+  const audioEls = new Map();
+  function audioEl(src) {
+    let el = audioEls.get(src);
+    if (!el) { el = new Audio(media.get(src).url); el.preload = 'auto'; audioEls.set(src, el); }
+    return el;
   }
 
   // ---------- кадр ----------
@@ -274,18 +292,36 @@ export function createEditor(root, { app, t, toast }) {
     cx.globalAlpha = 1;
   }
 
+  // Поверх: вписать в кадр, scale, центр в (x, y), прозрачность - тот же прямоугольник, что и в экспорте
+  function drawOverlay(o, srcT) {
+    const m = media.get(o.src);
+    const [W, H] = [canvas.width, canvas.height];
+    const el = m?.el;
+    const iw = el ? el.videoWidth || el.naturalWidth || 16 : 16, ih = el ? el.videoHeight || el.naturalHeight || 9 : 9;
+    const r = K.overlayRect(o, iw, ih, W, H);
+    cx.globalAlpha = o.opacity;
+    if (!m) { cx.fillStyle = '#333'; cx.fillRect(r.x, r.y, r.w, r.h); }
+    else {
+      if (m.kind === 'video' && !(rate > 0) && Math.abs(el.currentTime - srcT) > 0.04) { try { el.currentTime = srcT; } catch { /* */ } }
+      try { cx.drawImage(el, r.x, r.y, r.w, r.h); } catch { /* */ }
+    }
+    cx.globalAlpha = 1;
+    if (isSel('overlay', o.id)) { cx.strokeStyle = '#ffd60a'; cx.lineWidth = Math.max(2, W / 400); cx.strokeRect(r.x, r.y, r.w, r.h); }
+  }
+
   function draw() {
     const [W, H] = size();
     cx.fillStyle = '#000';
     cx.fillRect(0, 0, W, H);
     const p = P();
-    const f = T.frameAt(p, Math.min(time, T.videoDuration(p)));
+    const f = K.trackOf(p, K.MAIN).hidden ? null : T.frameAt(p, Math.min(time, T.videoDuration(p)));
     if (f) {
       if (f.b && f.type === 'slide') { drawMedia(f.a, f.aT, 1, -f.mix * W); drawMedia(f.b, f.bT, 1, (1 - f.mix) * W); }
       else { drawMedia(f.a, f.aT); if (f.b) drawMedia(f.b, f.bT, f.mix); }
     }
+    for (const { o, srcT } of K.overlaysAt(p, time)) drawOverlay(o, srcT);
     for (const x of T.textsAt(p, time)) drawCaption(cx, x, W, H);
-    $('#edEmpty').hidden = p.video.length + p.audio.length + p.text.length > 0;
+    $('#edEmpty').hidden = p.video.length + p.overlay.length + p.audio.length + p.text.length > 0;
     const d = T.duration(p);
     $('#edTime').textContent = `${fmtT(time)} / ${fmtT(d)}`;
     $('#edSeek').value = d ? Math.round((time / d) * 1000) : 0;
@@ -299,30 +335,44 @@ export function createEditor(root, { app, t, toast }) {
     const p = P();
     const f = T.frameAt(p, time);
     const active = new Set();
+    const mainGain = K.trackGain(p, 'video');
     if (f && rate > 0) {
       const m = media.get(f.a.src);
       if (m && m.kind === 'video') {
         active.add(m.el);
         m.el.playbackRate = Math.min(16, f.a.speed * rate);
-        m.el.volume = Math.min(1, f.a.volume ?? 1);
+        m.el.volume = f.a.audioOff ? 0 : Math.min(1, (f.a.volume ?? 1) * mainGain);
         if (Math.abs(m.el.currentTime - f.aT) > 0.3) m.el.currentTime = f.aT;
         if (m.el.paused) m.el.play().catch(() => {});
       }
     }
-    for (const a of p.audio) {
-      const m = media.get(a.src);
-      if (!m) continue;
-      const g = T.audioGain(a, time);
-      const local = time - a.start;
-      if (rate > 0 && local >= 0 && local < a.out - a.in) {
+    if (rate > 0) {
+      for (const { o, srcT } of K.overlaysAt(p, time)) {
+        const m = media.get(o.src);
+        if (!m || m.kind !== 'video') continue;
         active.add(m.el);
-        m.el.playbackRate = Math.min(16, rate);
-        m.el.volume = Math.min(1, g);
-        if (Math.abs(m.el.currentTime - (a.in + local)) > 0.3) m.el.currentTime = a.in + local;
+        m.el.playbackRate = Math.min(16, o.speed * rate);
+        m.el.volume = o.audioOff ? 0 : Math.min(1, o.volume * K.trackGain(p, 'overlay', o.id));
+        if (Math.abs(m.el.currentTime - srcT) > 0.3) m.el.currentTime = srcT;
         if (m.el.paused) m.el.play().catch(() => {});
       }
     }
-    for (const m of media.values()) if (m.el.pause && !active.has(m.el) && !m.el.paused) m.el.pause();
+    for (const a of p.audio) {
+      if (!media.get(a.src)) continue;
+      const el = audioEl(a.src);
+      const sp = a.speed || 1;
+      const g = T.audioGain(a, time) * K.trackGain(p, 'audio', a.id);
+      const local = time - a.start;
+      if (rate > 0 && local >= 0 && local < K.audioLen(a)) {
+        active.add(el);
+        el.playbackRate = Math.min(16, rate * sp);
+        el.preservesPitch = true;
+        el.volume = Math.min(1, g);
+        if (Math.abs(el.currentTime - (a.in + local * sp)) > 0.3) el.currentTime = a.in + local * sp;
+        if (el.paused) el.play().catch(() => {});
+      }
+    }
+    for (const el of [...[...media.values()].map((m) => m.el), ...audioEls.values()]) if (el.pause && !active.has(el) && !el.paused) el.pause();
   }
 
   function tick(now) {
@@ -377,6 +427,7 @@ export function createEditor(root, { app, t, toast }) {
     const k = pxPerSec();
     const b = document.createElement('div');
     b.className = `ed-clip ${track} ${cls}${isSel(track, id) ? ' sel' : ''}`;
+    b.dataset.track = track;
     b.style.left = `${start * k}px`;
     b.style.width = `${Math.max(6, len * k)}px`;
     b.dataset.id = id;
@@ -390,12 +441,62 @@ export function createEditor(root, { app, t, toast }) {
     return b;
   }
 
+  // Порядок сверху вниз, как в CapCut: подписи, поверх (верхняя дорожка - выше), главная, звук
+  function laneOrder(p) {
+    const of = (kind) => K.tracksOf(p, kind);
+    return [...of('text').reverse(), ...of('overlay').reverse(), ...of('main'), ...of('audio')];
+  }
+  const ICON = {
+    eye: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>',
+    sound: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2.5 6h2.5l3.5-3v10l-3.5-3H2.5z" fill="currentColor"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5"/></svg>',
+    lock: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>',
+  };
+  function trackName(p, tr) {
+    if (tr.kind === 'main') return t('ed.trackVideo');
+    const n = K.tracksOf(p, tr.kind).indexOf(tr) + 1;
+    return `${t(`ed.track.${tr.kind}`)} ${n}`;
+  }
+  // Шапка дорожки: имя (щелчок - свойства дорожки), скрыть, заглушить, замок
+  function trackHead(p, tr) {
+    const hd = document.createElement('div');
+    hd.className = `ed-th ${tr.kind}${selTrack === tr.id && !sels.length ? ' sel' : ''}`;
+    hd.dataset.tid = tr.id;
+    const name = document.createElement('button');
+    name.type = 'button'; name.className = 'ed-tname'; name.textContent = trackName(p, tr); name.title = name.textContent;
+    name.addEventListener('click', () => { selTrack = tr.id; sels = []; render(); });
+    hd.append(name);
+    // три места всегда (значки одного вида - один под другим): у звука нечего скрыть, у подписей - заглушить
+    const toggles = [tr.kind !== 'audio' && ['hidden', 'eye', 'ed.hide'], tr.kind !== 'text' && ['muted', 'sound', 'ed.mute'], ['locked', 'lock', 'ed.lock']];
+    for (const tg of toggles) {
+      if (!tg) { const ph = document.createElement('span'); ph.className = 'ed-tbtn ph'; hd.append(ph); continue; }
+      const [key, icon, tip] = tg;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = `ed-tbtn ${key}`; b.innerHTML = ICON[icon];
+      b.setAttribute('aria-pressed', String(tr[key])); b.title = t(tip); b.setAttribute('aria-label', `${b.title}: ${name.textContent}`);
+      b.addEventListener('click', () => apply(K.setTrack(P(), tr.id, { [key]: !tr[key] })));
+      hd.append(b);
+    }
+    return hd;
+  }
+
   function renderTimeline() {
     const p = P();
     const k = pxPerSec();
     const lay = T.layout(p);
-    const lv = $('#laneVideo'), la = $('#laneAudio'), lt = $('#laneText');
-    lv.innerHTML = ''; la.innerHTML = ''; lt.innerHTML = '';
+    const labels = $('#edLabels'), lanes = $('#edLanes');
+    labels.innerHTML = ''; lanes.innerHTML = '';
+    const laneOf = {};
+    for (const tr of laneOrder(p)) {
+      const lane = document.createElement('div');
+      lane.className = `ed-lane ${tr.kind === 'main' ? '' : tr.kind === 'overlay' ? 'mid' : 'short'}${tr.locked ? ' locked' : ''}${tr.hidden || tr.muted ? ' dim' : ''}`;
+      lane.dataset.tid = tr.id; lane.dataset.kind = tr.kind;
+      if (tr.kind === 'main') lane.id = 'laneVideo';
+      lane.addEventListener('pointerdown', (e) => { if (e.target === lane) { sels = []; selTrack = tr.id; seek((e.clientX - lane.getBoundingClientRect().left) / pxPerSec()); render(); } });
+      lanes.append(lane);
+      labels.append(trackHead(p, tr));
+      laneOf[tr.id] = lane;
+    }
+    const lv = laneOf[K.MAIN];
     const waveJobs = [];
     p.video.forEach((c, i) => {
       const b = block(lv, { id: c.id, track: 'video', start: lay[i].start, len: lay[i].len, label: `${c.name || '?'}${c.speed !== 1 ? ` ×${c.speed}` : ''}`, cls: c.kind });
@@ -407,18 +508,32 @@ export function createEditor(root, { app, t, toast }) {
       }
       if (lay[i].overlap > 0) { const ov = document.createElement('span'); ov.className = 'ov'; ov.style.width = `${lay[i].overlap * k}px`; b.append(ov); }
     });
+    for (const o of p.overlay) {
+      const b = block(laneOf[o.track], { id: o.id, track: 'overlay', start: o.start, len: K.overlayLen(o), label: `${o.name || '?'}${o.speed !== 1 ? ` ×${o.speed}` : ''}`, cls: `video ${o.kind}` });
+      filmstrip(b, o, K.overlayLen(o) * k);
+    }
     for (const a of p.audio) {
-      const b = block(la, { id: a.id, track: 'audio', start: a.start, len: a.out - a.in, label: a.name || '♪' });
+      const b = block(laneOf[a.track], { id: a.id, track: 'audio', start: a.start, len: K.audioLen(a), label: `${a.name || '♪'}${(a.speed || 1) !== 1 ? ` ×${a.speed}` : ''}` });
       if (a.src && media.get(a.src)) {
         loadWave(a.src);
         const cv = document.createElement('canvas'); cv.className = 'wave full'; b.prepend(cv);
         waveJobs.push([cv, a.src, a.in, a.out, a.volume]);
       }
     }
-    for (const x of p.text) block(lt, { id: x.id, track: 'text', start: x.start, len: x.end - x.start, label: x.text || '…' });
+    for (const x of p.text) block(laneOf[x.track], { id: x.id, track: 'text', start: x.start, len: x.end - x.start, label: x.text || '…' });
     const ruler = $('#edRuler');
     ruler.innerHTML = '';
     const total = Math.max(10, T.duration(p) * 1.1);
+    // «+ дорожка» под шапками
+    const add = document.createElement('div');
+    add.className = 'ed-tadd';
+    for (const kind of ['overlay', 'audio', 'text']) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'ed-tplus'; b.dataset.kind = kind; b.textContent = `+ ${t(`ed.track.${kind}`)}`; b.title = t('ed.addTrack');
+      b.addEventListener('click', () => { const q = K.addTrack(P(), kind); selTrack = q.tracks.at(-1).id; sels = []; apply(q); });
+      add.append(b);
+    }
+    labels.append(add);
     $('#edInner').style.width = `${Math.max(root.querySelector('.ed-scroll').clientWidth, total * k)}px`;
     // шаг меток: не теснее 56 px
     const step = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300].find((x) => x * k >= 64) || 600;
@@ -467,6 +582,9 @@ export function createEditor(root, { app, t, toast }) {
     e.stopPropagation();
     const add = e.ctrlKey || e.metaKey || e.shiftKey;
     if (add) { sels = toggleSelect(sels, { track, id }, true); render(); return; }
+    selTrack = K.itemTrack(P(), track, id)?.id || null;
+    // запертая дорожка: выбрать можно (посмотреть свойства), двигать - нет
+    if (K.isLocked(P(), track, id)) { sels = [{ track, id }]; render(); return; }
     if (!isSel(track, id)) sels = [{ track, id }];
     else sels = [...sels.filter((s) => !(s.track === track && s.id === id)), { track, id }];
     const edge = e.target.classList.contains('h') ? (e.target.classList.contains('l') ? 'l' : 'r') : null;
@@ -499,9 +617,14 @@ export function createEditor(root, { app, t, toast }) {
         }
       } else if (track === 'audio') {
         const a = p0.audio.find((v) => v.id === id);
-        const s = snapSpan(Math.max(0, a.start + ds), a.out - a.in, pts, tol);
+        const s = snapSpan(Math.max(0, a.start + ds), K.audioLen(a), pts, tol);
         to = s.to;
         next = T.updateAudio(p0, id, { start: s.start });
+      } else if (track === 'overlay') {
+        const o = p0.overlay.find((v) => v.id === id);
+        if (edge === 'l') { edgeSnap(o.start); const d = Math.max(-o.in / o.speed, ds); next = K.updateOverlay(p0, id, { in: o.in + d * o.speed, start: o.start + d }); }
+        else if (edge === 'r') { edgeSnap(o.start + K.overlayLen(o)); next = K.updateOverlay(p0, id, { out: o.out + ds * o.speed }); }
+        else { const s = snapSpan(Math.max(0, o.start + ds), K.overlayLen(o), pts, tol); to = s.to; next = K.updateOverlay(p0, id, { start: s.start }); }
       } else {
         const x = p0.text.find((v) => v.id === id);
         if (edge === 'l') { edgeSnap(x.start); next = T.updateText(p0, id, { start: Math.min(x.end - T.MIN_LEN, x.start + ds) }); }
@@ -515,10 +638,15 @@ export function createEditor(root, { app, t, toast }) {
       showSnap(to);
       if (track !== 'video' || edge) { h = { ...h, present: next }; renderTimeline(); draw(); }
     };
-    const up = () => {
+    const up = (ev) => {
       removeEventListener('pointermove', move);
       removeEventListener('pointerup', up);
       showSnap(null);
+      // отпустили над другой дорожкой того же вида - перенос туда (звук, подписи, поверх)
+      if (!edge && track !== 'video') {
+        const lane = document.elementFromPoint(ev.clientX, ev.clientY)?.closest?.('.ed-lane');
+        if (lane && lane.dataset.tid && K.ITEMS_OF[lane.dataset.kind] === track) next = K.moveToTrack(next, track, id, lane.dataset.tid);
+      }
       h = { ...h, present: p0 };
       apply(next === p0 ? p0 : next);
       renderInspector();
@@ -562,10 +690,14 @@ export function createEditor(root, { app, t, toast }) {
       return;
     }
     const it = findSel();
+    const trk = !it && selTrack ? K.trackOf(P(), selTrack) : null;
+    if (trk) { trackInspector(box, trk); enhanceAll(box); return; }
     if (!it) { const p = document.createElement('p'); p.className = 'dim'; p.textContent = t('ed.nothing'); box.append(p); return; }
     const sel = primary();
     const p = P();
     const id = it.id;
+    const locked = K.isLocked(p, sel.track, id);
+    if (locked) { const l = document.createElement('p'); l.className = 'dim ed-lockednote'; l.textContent = t('ed.lockedNote'); box.append(l); }
     const title = document.createElement('p');
     title.className = 'ed-name';
     title.textContent = it.name || it.text || '';
@@ -577,11 +709,26 @@ export function createEditor(root, { app, t, toast }) {
         box.append(field('ed.out', numIn(it.out, 0.1, (v) => apply(T.trimClip(p, id, it.in, v)), { max: it.dur })));
         box.append(field('ed.volume', numIn((it.volume ?? 1) * 100, 5, (v) => apply(T.setClipVolume(p, id, v / 100)), { max: 200 })));
       }
-      box.append(field('ed.speed', selIn(String(it.speed), [['0.25', '×0.25'], ['0.5', '×0.5'], ['0.75', '×0.75'], ['1', '×1'], ['1.5', '×1.5'], ['2', '×2'], ['3', '×3'], ['4', '×4']].map(([v, l]) => [v, l]), (v) => apply(T.setSpeed(p, id, +v)))));
+      box.append(field('ed.speed', selIn(String(it.speed), SPEED_OPTS, (v) => apply(T.setSpeed(p, id, +v)))));
       if (p.video[0].id !== id) {
         box.append(field('ed.trans', selIn(it.trans?.type || '', [['', 'ed.trans.none'], ['fade', 'ed.trans.fade'], ['slide', 'ed.trans.slide']], (v) => apply(T.setTransition(p, id, v, it.trans?.dur ?? 0.5)))));
         if (it.trans) box.append(field('ed.transDur', numIn(it.trans.dur, 0.1, (v) => apply(T.setTransition(p, id, it.trans.type, v)), { min: 0.1, max: T.TRANS_MAX })));
       }
+      if (it.hasAudio && !it.audioOff && it.kind === 'video') box.append(actBtn('ed.detach', () => apply(K.detachAudio(p, 'video', id))));
+    } else if (sel.track === 'overlay') {
+      box.append(field('ed.start', numIn(it.start, 0.1, (v) => apply(K.updateOverlay(p, id, { start: v })))));
+      if (it.kind === 'image') box.append(field('ed.len', numIn(it.out - it.in, 0.1, (v) => apply(K.updateOverlay(p, id, { out: it.in + v })), { min: T.MIN_LEN })));
+      else {
+        box.append(field('ed.in', numIn(it.in, 0.1, (v) => apply(K.updateOverlay(p, id, { in: v, out: it.out })), { max: it.dur })));
+        box.append(field('ed.out', numIn(it.out, 0.1, (v) => apply(K.updateOverlay(p, id, { in: it.in, out: v })), { max: it.dur })));
+        box.append(field('ed.volume', numIn(it.volume * 100, 5, (v) => apply(K.updateOverlay(p, id, { volume: v / 100 })), { max: 200 })));
+        box.append(field('ed.speed', selIn(String(it.speed), SPEED_OPTS, (v) => apply(K.updateOverlay(p, id, { speed: +v })))));
+      }
+      box.append(field('ed.posX', numIn(it.x * 100, 1, (v) => apply(K.updateOverlay(p, id, { x: v / 100 })), { max: 100 })));
+      box.append(field('ed.posY', numIn(it.y * 100, 1, (v) => apply(K.updateOverlay(p, id, { y: v / 100 })), { max: 100 })));
+      box.append(field('ed.scale', numIn(it.scale * 100, 5, (v) => apply(K.updateOverlay(p, id, { scale: v / 100 })), { min: 5, max: 400 })));
+      box.append(field('ed.opacity', numIn(it.opacity * 100, 5, (v) => apply(K.updateOverlay(p, id, { opacity: v / 100 })), { max: 100 })));
+      if (it.hasAudio && !it.audioOff) box.append(actBtn('ed.detach', () => apply(K.detachAudio(p, 'overlay', id))));
     } else if (sel.track === 'audio') {
       box.append(field('ed.start', numIn(it.start, 0.1, (v) => apply(T.updateAudio(p, id, { start: v })))));
       box.append(field('ed.in', numIn(it.in, 0.1, (v) => apply(T.updateAudio(p, id, { in: v, out: it.out })), { max: it.dur })));
@@ -589,6 +736,7 @@ export function createEditor(root, { app, t, toast }) {
       box.append(field('ed.volume', numIn(it.volume * 100, 5, (v) => apply(T.updateAudio(p, id, { volume: v / 100 })), { max: 200 })));
       box.append(field('ed.fadeIn', numIn(it.fadeIn, 0.1, (v) => apply(T.updateAudio(p, id, { fadeIn: v })))));
       box.append(field('ed.fadeOut', numIn(it.fadeOut, 0.1, (v) => apply(T.updateAudio(p, id, { fadeOut: v })))));
+      box.append(field('ed.speed', selIn(String(it.speed || 1), SPEED_OPTS, (v) => apply(T.updateAudio(p, id, { speed: +v })))));
     } else {
       const ta = document.createElement('textarea');
       ta.rows = 2; ta.value = it.text; ta.id = 'edTextInput';
@@ -612,7 +760,32 @@ export function createEditor(root, { app, t, toast }) {
       box.append(field('ed.pos', selIn(it.pos, T.TEXT_POS.map((x) => [x, `ed.pos.${x}`]), (v) => apply(T.updateText(p, id, { pos: v })))));
       box.append(field('ed.font', selIn(it.font, T.FONTS.map((x) => [x, `ed.font.${x}`]), (v) => apply(T.updateText(p, id, { font: v })))));
     }
+    if (locked) for (const el of box.querySelectorAll('input, select, textarea, button')) el.disabled = true;
     enhanceAll(box);
+  }
+
+  const SPEED_OPTS = [['0.25', '×0.25'], ['0.5', '×0.5'], ['0.75', '×0.75'], ['1', '×1'], ['1.5', '×1.5'], ['2', '×2'], ['3', '×3'], ['4', '×4']];
+  function actBtn(key, fn) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'ed-act'; b.textContent = t(key);
+    b.addEventListener('click', fn);
+    return b;
+  }
+  // Свойства дорожки: громкость (не у подписей), скрыть, заглушить, замок, удалить
+  function trackInspector(box, tr) {
+    const p = P();
+    const title = document.createElement('p');
+    title.className = 'ed-name';
+    title.textContent = trackName(p, tr);
+    box.append(title);
+    if (tr.kind !== 'text') box.append(field('ed.trackVolume', numIn(tr.volume * 100, 5, (v) => apply(K.setTrack(p, tr.id, { volume: v / 100 })), { max: 200 })));
+    const n = tr.kind === 'main' ? p.video.length : p[K.ITEMS_OF[tr.kind]].filter((x) => x.track === tr.id).length;
+    const info = document.createElement('p'); info.className = 'dim'; info.textContent = t('ed.trackItems', { n });
+    box.append(info);
+    const del = actBtn('ed.removeTrack', () => { selTrack = null; apply(K.removeTrack(p, tr.id)); });
+    del.id = 'edRemoveTrack';
+    del.disabled = K.removeTrack(p, tr.id) === p;
+    box.append(del);
   }
 
   // Del: всё выделенное, видео - со сдвигом звука и подписей за ним (как в CapCut)
@@ -620,7 +793,8 @@ export function createEditor(root, { app, t, toast }) {
     pruneSel();
     if (!sels.length) return;
     const next = removeSelection(P(), sels);
-    sels = [];
+    // запертое не удаляется и остаётся выбранным (видно, почему не ушло)
+    sels = sels.filter((x) => K.isLocked(P(), x.track, x.id));
     apply(next);
   }
   function selectAll() {
@@ -688,6 +862,16 @@ export function createEditor(root, { app, t, toast }) {
         names.video.push(name);
         if (c.kind === 'video') { const has = await ffmpegHasAudio({ bytes, ext }); q = { ...q, video: q.video.map((v) => (v.id === c.id ? { ...v, hasAudio: has } : v)) }; }
       }
+      names.overlay = [];
+      for (const [i, o] of p.overlay.entries()) {
+        const m = media.get(o.src);
+        const ext = (m.file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const name = `ov${i}.${ext}`;
+        const bytes = new Uint8Array(await m.file.arrayBuffer());
+        files.push({ name, bytes });
+        names.overlay.push(name);
+        if (o.kind === 'video') { const has = await ffmpegHasAudio({ bytes, ext }); q = { ...q, overlay: q.overlay.map((v) => (v.id === o.id ? { ...v, hasAudio: has } : v)) }; }
+      }
       for (const [i, a] of p.audio.entries()) {
         const m = media.get(a.src);
         const ext = (m.file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -726,6 +910,8 @@ export function createEditor(root, { app, t, toast }) {
   $('#edSeek').addEventListener('input', (e) => seek((+e.target.value / 1000) * T.duration(P())));
   $('#edAddMedia').addEventListener('click', () => $('#edFile').click());
   $('#edAddMusic').addEventListener('click', () => $('#edMusic').click());
+  $('#edAddOverlay').addEventListener('click', () => $('#edOverlayFile').click());
+  $('#edOverlayFile').addEventListener('change', (e) => { addFiles([...e.target.files], { overlay: true }); e.target.value = ''; });
   $('#edAddText').addEventListener('click', () => {
     const next = T.addText(P(), { text: t('ed.newText'), start: time, end: time + 3 });
     sels = [{ track: 'text', id: next.text[next.text.length - 1].id }];
@@ -754,10 +940,7 @@ export function createEditor(root, { app, t, toast }) {
     } catch { toast(t('ed.badProject')); }
   });
   $('#edExport').addEventListener('click', doExport);
-  for (const lane of root.querySelectorAll('.ed-lane')) {
-    lane.addEventListener('pointerdown', (e) => { if (e.target === lane) { sels = []; seek((e.clientX - lane.getBoundingClientRect().left) / pxPerSec()); render(); } });
-  }
-  $('#edRuler').addEventListener('pointerdown', (e) => seek((e.clientX - $('#laneVideo').getBoundingClientRect().left) / pxPerSec()));
+  $('#edRuler').addEventListener('pointerdown', (e) => seek((e.clientX - $('#edRuler').getBoundingClientRect().left) / pxPerSec()));
   $('#edZoomIn').addEventListener('click', () => setZoom(zoom * 1.6));
   $('#edZoomOut').addEventListener('click', () => setZoom(zoom / 1.6));
   root.querySelector('.ed-scroll').addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.25 : 0.8)); } }, { passive: false });
@@ -809,12 +992,14 @@ export function createEditor(root, { app, t, toast }) {
     set time(v) { seek(v); },
     select: (track, id, add = false) => { sels = toggleSelect(sels, { track, id }, add); render(); },
     get selection() { return sels.map((s) => ({ ...s })); },
+    get selectedTrack() { return selTrack; },
+    selectTrack: (id) => { selTrack = id; sels = []; render(); },
     get rate() { return rate; },
     get magnet() { return magnet; },
     pxPerSec: () => pxPerSec(),
     wave: (src) => { const w = waves.get(src); return w && w !== 'wait' ? Math.max(...w.pk) : w === null ? 0 : -1; },
     get media() { return [...media.keys()]; },
-    exportPlanNow: () => exportPlan(P(), { video: P().video.map((c, i) => `ed${i}`), audio: P().audio.map((a, i) => `mu${i}`), text: P().text.map((x, i) => `tx${i}.png`) }),
+    exportPlanNow: () => exportPlan(P(), { video: P().video.map((c, i) => `ed${i}`), overlay: P().overlay.map((o, i) => `ov${i}`), audio: P().audio.map((a, i) => `mu${i}`), text: P().text.map((x, i) => `tx${i}.png`) }),
     doExport,
   };
 }

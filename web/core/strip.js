@@ -2,6 +2,7 @@
 // (пики), J/K/L (скорость просмотра), клавиши одной таблицей, удаление выделенного на всех дорожках.
 import { removeAudio, removeText } from './timeline.js';
 import { removeClips } from './snap.js';
+import { removeOverlay } from './tracks.js';
 
 // ---------- миниатюры ----------
 // Время исходника для каждой миниатюры клипа шириной widthPx при ширине миниатюры thumbW: середина ячейки,
@@ -111,6 +112,7 @@ export function removeSelection(p, sel, { ripple = true } = {}) {
   let q = removeClips(p, ids('video'), { ripple });
   for (const id of ids('audio')) q = removeAudio(q, id);
   for (const id of ids('text')) q = removeText(q, id);
+  for (const id of ids('overlay')) q = removeOverlay(q, id);
   return q;
 }
 

@@ -1,10 +1,13 @@
 // Видеоредактор: ядро таймлайна без окна. Проект - простые данные; каждая правка возвращает НОВЫЙ проект
 // (старый не меняется) - на этом стоят отмена и повтор. Время - секунды.
 //
-// Дорожки первой версии:
-//   video - клипы встык по порядку (видео и картинки), у клипа обрезка in/out по исходнику, скорость, переход В него;
-//   audio - музыка и звук: своё место start, обрезка, громкость, затухание в начале и в конце;
-//   text  - подписи: start/end, размер, цвет, место, шрифт.
+// Проект v2 (этап 2, дорожки):
+//   video   - главная дорожка: клипы встык по порядку (видео и картинки), обрезка in/out, скорость, переход В клип;
+//   overlay - «поверх» (картинка в картинке): своё место start, положение и размер в кадре (core/tracks.js);
+//   audio   - музыка и звук: дорожка track, место start, обрезка, скорость, громкость, затухания;
+//   text    - подписи: дорожка track, start/end, размер, цвет, место, шрифт;
+//   tracks  - дорожки по порядку: main (одна), overlay, audio, text; у каждой muted, hidden, locked, volume.
+// Проект v1 (до 12.12: без tracks и overlay) открывается и переводится в v2 (loadProject).
 export const MIN_LEN = 0.1;            // короче клип не обрезать
 export const IMAGE_LEN = 3;            // картинка по умолчанию, с
 export const IMAGE_MAX = 600;          // картинку можно растянуть до 10 мин
@@ -19,8 +22,22 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const num = (v, d) => (Number.isFinite(+v) ? +v : d);
 const round3 = (v) => Math.round(v * 1000) / 1000;
 
+export const newTrack = (id, kind) => ({ id, kind, muted: false, hidden: false, locked: false, volume: 1 });
 export function newProject(aspect = '16:9') {
-  return { v: 1, aspect: ASPECTS[aspect] ? aspect : '16:9', nextId: 1, video: [], audio: [], text: [] };
+  return {
+    v: 2, aspect: ASPECTS[aspect] ? aspect : '16:9', nextId: 3, video: [], overlay: [], audio: [], text: [],
+    tracks: [newTrack('main', 'main'), newTrack('tk1', 'audio'), newTrack('tk2', 'text')],
+  };
+}
+
+// Замок дорожки: правки предметов на запертой дорожке ничего не меняют (возвращают тот же проект)
+const lockedTrack = (p, tid) => Boolean(p.tracks && p.tracks.find((t) => t.id === tid)?.locked);
+const mainLocked = (p) => lockedTrack(p, 'main');
+// Куда класть новый звук или подпись: названная дорожка того же вида или первая незапертая; нет такой - null
+function pickTrack(p, kind, tid) {
+  if (!p.tracks) return undefined;
+  const t = tid != null ? p.tracks.find((x) => x.id === tid && x.kind === kind) : p.tracks.find((x) => x.kind === kind && !x.locked);
+  return t && !t.locked ? t.id : null;
 }
 
 const withId = (p, item) => ({ project: { ...p, nextId: p.nextId + 1 }, item: { ...item, id: p.nextId } });
@@ -57,7 +74,8 @@ export function videoDuration(p) {
 
 export function duration(p) {
   let d = videoDuration(p);
-  for (const a of p.audio) d = Math.max(d, a.start + (a.out - a.in));
+  for (const a of p.audio) d = Math.max(d, a.start + (a.out - a.in) / (a.speed || 1));
+  for (const o of p.overlay || []) d = Math.max(d, o.start + (o.out - o.in) / o.speed);
   for (const x of p.text) d = Math.max(d, x.end);
   return d;
 }
@@ -76,12 +94,14 @@ export function frameAt(p, t) {
   return { a: p.video[i], aT: src(i, t), b: null, bT: 0, mix: 0, type: null };
 }
 
+// Подписи в момент t; со скрытых дорожек - нет
 export function textsAt(p, t) {
-  return p.text.filter((x) => t >= x.start && t < x.end);
+  return p.text.filter((x) => t >= x.start && t < x.end && !(p.tracks && p.tracks.find((k) => k.id === x.track)?.hidden));
 }
 
 // ---------- видеодорожка ----------
 export function addClip(p, { src, name = '', kind = 'video', dur, hasAudio = kind === 'video' }, index = p.video.length) {
+  if (mainLocked(p)) return p;
   const image = kind === 'image';
   const full = image ? IMAGE_MAX : Math.max(MIN_LEN, num(dur, MIN_LEN));
   const len = image ? IMAGE_LEN : full;
@@ -92,11 +112,12 @@ export function addClip(p, { src, name = '', kind = 'video', dur, hasAudio = kin
 }
 
 const mapClip = (p, id, fn) => {
-  if (!p.video.some((c) => c.id === id)) return p;
+  if (!p.video.some((c) => c.id === id) || mainLocked(p)) return p;
   return { ...p, video: p.video.map((c) => (c.id === id ? fn(c) : c)) };
 };
 
 export function removeClip(p, id) {
+  if (mainLocked(p)) return p;
   const video = p.video.filter((c) => c.id !== id);
   if (video.length === p.video.length) return p;
   // первому клипу переход не нужен
@@ -106,7 +127,7 @@ export function removeClip(p, id) {
 
 export function moveClip(p, id, to) {
   const from = p.video.findIndex((c) => c.id === id);
-  if (from < 0) return p;
+  if (from < 0 || mainLocked(p)) return p;
   const video = [...p.video];
   const [c] = video.splice(from, 1);
   video.splice(clamp(Math.round(to), 0, video.length), 0, c);
@@ -142,6 +163,7 @@ export function setTransition(p, id, type, dur = 0.5) {
 
 // Разрезать клип под отметкой t (время таймлайна): две половины по исходнику, переход остаётся у первой
 export function splitAt(p, t) {
+  if (mainLocked(p)) return p;
   const l = layout(p);
   const i = l.findIndex((x) => t > x.start + MIN_LEN / 2 && t < x.end - MIN_LEN / 2);
   if (i < 0) return p;
@@ -162,14 +184,19 @@ export function setAspect(p, aspect) {
 }
 
 // ---------- звук ----------
-export function addAudio(p, { src, name = '', dur, start = 0 }) {
+export function addAudio(p, { src, name = '', dur, start = 0, track }) {
+  const tid = pickTrack(p, 'audio', track);
+  if (tid === null) return p;
   const d = Math.max(MIN_LEN, num(dur, MIN_LEN));
-  const { project, item } = withId(p, { src, name, dur: d, in: 0, out: d, start: Math.max(0, num(start, 0)), volume: 1, fadeIn: 0, fadeOut: 0 });
+  const { project, item } = withId(p, { src, name, dur: d, in: 0, out: d, start: Math.max(0, num(start, 0)), speed: 1, volume: 1, fadeIn: 0, fadeOut: 0, ...(tid ? { track: tid } : {}) });
   return { ...project, audio: [...p.audio, item] };
 }
 
+const audioLocked = (p, id) => lockedTrack(p, p.audio.find((a) => a.id === id)?.track);
+const textLocked = (p, id) => lockedTrack(p, p.text.find((x) => x.id === id)?.track);
+
 export function updateAudio(p, id, patch) {
-  if (!p.audio.some((a) => a.id === id)) return p;
+  if (!p.audio.some((a) => a.id === id) || audioLocked(p, id)) return p;
   return {
     ...p,
     audio: p.audio.map((a) => {
@@ -181,7 +208,8 @@ export function updateAudio(p, id, patch) {
         n.out = clamp(num(patch.out, a.out), n.in + MIN_LEN, a.dur);
       }
       if ('volume' in patch) n.volume = clamp(num(patch.volume, a.volume), 0, 2);
-      const len = n.out - n.in;
+      if ('speed' in patch) n.speed = clamp(num(patch.speed, a.speed ?? 1), SPEEDS[0], SPEEDS[1]);
+      const len = (n.out - n.in) / (n.speed || 1);
       // затухания вместе не длиннее самого куска
       n.fadeIn = clamp(num('fadeIn' in patch ? patch.fadeIn : n.fadeIn, 0), 0, len / 2);
       n.fadeOut = clamp(num('fadeOut' in patch ? patch.fadeOut : n.fadeOut, 0), 0, len / 2);
@@ -191,13 +219,14 @@ export function updateAudio(p, id, patch) {
 }
 
 export function removeAudio(p, id) {
+  if (audioLocked(p, id)) return p;
   const audio = p.audio.filter((a) => a.id !== id);
   return audio.length === p.audio.length ? p : { ...p, audio };
 }
 
 // Громкость дорожки звука в момент t своего куска (для предпросмотра и законов): затухание линейное
 export function audioGain(a, t) {
-  const len = a.out - a.in;
+  const len = (a.out - a.in) / (a.speed || 1);
   const local = t - a.start;
   if (local < 0 || local > len) return 0;
   let g = a.volume;
@@ -207,15 +236,17 @@ export function audioGain(a, t) {
 }
 
 // ---------- подписи ----------
-export function addText(p, { text = '', start = 0, end }) {
+export function addText(p, { text = '', start = 0, end, track }) {
+  const tid = pickTrack(p, 'text', track);
+  if (tid === null) return p;
   const s = Math.max(0, num(start, 0));
   const e = Math.max(s + MIN_LEN, num(end, s + 3));
-  const { project, item } = withId(p, { text: String(text), start: s, end: e, size: 48, color: '#ffffff', pos: 'bottom', font: 'sans' });
+  const { project, item } = withId(p, { text: String(text), start: s, end: e, size: 48, color: '#ffffff', pos: 'bottom', font: 'sans', ...(tid ? { track: tid } : {}) });
   return { ...project, text: [...p.text, item] };
 }
 
 export function updateText(p, id, patch) {
-  if (!p.text.some((x) => x.id === id)) return p;
+  if (!p.text.some((x) => x.id === id) || textLocked(p, id)) return p;
   return {
     ...p,
     text: p.text.map((x) => {
@@ -235,6 +266,7 @@ export function updateText(p, id, patch) {
 }
 
 export function removeText(p, id) {
+  if (textLocked(p, id)) return p;
   const text = p.text.filter((x) => x.id !== id);
   return text.length === p.text.length ? p : { ...p, text };
 }
@@ -265,14 +297,31 @@ export function redo(h) {
 // Файлы в проект не входят (только имена и длины): при открытии их надо добавить заново, клип узнаётся по имени
 export function saveProject(p) {
   const strip = (x) => { const { src, ...rest } = x; return rest; };
-  return JSON.stringify({ app: 'FormatBox', kind: 'video-project', ...p, video: p.video.map(strip), audio: p.audio.map(strip) });
+  return JSON.stringify({ app: 'FormatBox', kind: 'video-project', ...p, video: p.video.map(strip), overlay: (p.overlay || []).map(strip), audio: p.audio.map(strip) });
 }
 
+// Открыть проект v1 или v2. Каждое значение проходит через те же правки, что и в окне (границы, замок снимается на
+// время сборки и ставится в конце), поэтому битый файл не даёт проекта вне законов.
 export function loadProject(json) {
   let d;
   try { d = typeof json === 'string' ? JSON.parse(json) : json; } catch { throw new Error('bad-project'); }
-  if (!d || d.kind !== 'video-project' || d.v !== 1 || !Array.isArray(d.video) || !Array.isArray(d.audio) || !Array.isArray(d.text)) throw new Error('bad-project');
+  if (!d || d.kind !== 'video-project' || (d.v !== 1 && d.v !== 2) || !Array.isArray(d.video) || !Array.isArray(d.audio) || !Array.isArray(d.text)) throw new Error('bad-project');
+  if (d.v === 2 && (!Array.isArray(d.tracks) || !Array.isArray(d.overlay))) throw new Error('bad-project');
   let p = newProject(d.aspect);
+  // дорожки: старые id -> новые; v1 - всё на первой дорожке звука и подписей
+  const map = new Map([['main', 'main']]);
+  const KINDS = ['overlay', 'audio', 'text'];
+  if (d.v === 2) {
+    p = { ...p, tracks: [newTrack('main', 'main')], nextId: 1 };
+    for (const t of d.tracks) {
+      if (t.kind === 'main' || !KINDS.includes(t.kind) || map.has(t.id)) continue;
+      const id = `tk${p.nextId}`;
+      p = { ...p, nextId: p.nextId + 1, tracks: [...p.tracks, newTrack(id, t.kind)] };
+      map.set(t.id, id);
+    }
+    for (const k of ['audio', 'text']) if (!p.tracks.some((t) => t.kind === k)) { p = { ...p, nextId: p.nextId + 1, tracks: [...p.tracks, newTrack(`tk${p.nextId}`, k)] }; }
+  }
+  const tr = (x, kind) => (d.v === 2 && map.has(x.track) && p.tracks.find((t) => t.id === map.get(x.track)).kind === kind ? map.get(x.track) : undefined);
   for (const c of d.video) {
     p = addClip(p, { src: null, name: String(c.name || ''), kind: c.kind === 'image' ? 'image' : 'video', dur: c.dur, hasAudio: c.hasAudio });
     const id = p.video[p.video.length - 1].id;
@@ -280,24 +329,53 @@ export function loadProject(json) {
     p = setSpeed(p, id, c.speed);
     p = setClipVolume(p, id, c.volume ?? 1);
     if (c.trans) p = setTransition(p, id, c.trans.type, c.trans.dur);
+    if (c.audioOff) p = { ...p, video: p.video.map((v) => (v.id === id ? { ...v, audioOff: true } : v)) };
   }
   for (const a of d.audio) {
-    p = addAudio(p, { src: null, name: String(a.name || ''), dur: a.dur, start: a.start });
+    p = addAudio(p, { src: null, name: String(a.name || ''), dur: a.dur, start: a.start, track: tr(a, 'audio') });
     p = updateAudio(p, p.audio[p.audio.length - 1].id, a);
   }
   for (const x of d.text) {
-    p = addText(p, x);
+    p = addText(p, { ...x, track: tr(x, 'text') });
     p = updateText(p, p.text[p.text.length - 1].id, x);
+  }
+  for (const o of d.v === 2 ? d.overlay : []) p = loadOverlay(p, o, tr(o, 'overlay'));
+  // свойства дорожек - в самом конце (замок раньше не дал бы ничего положить)
+  if (d.v === 2) {
+    for (const t of d.tracks) {
+      const id = map.get(t.id);
+      if (!id) continue;
+      p = { ...p, tracks: p.tracks.map((k) => (k.id === id ? { ...k, muted: Boolean(t.muted), hidden: Boolean(t.hidden), locked: Boolean(t.locked), volume: clamp(num(t.volume, 1), 0, 2) } : k)) };
+    }
   }
   return p;
 }
 
+// Предмет «поверх» из файла: те же границы, что у updateOverlay (core/tracks.js) - здесь без импорта, чтобы не
+// было круговой зависимости модулей
+function loadOverlay(p, o, tid) {
+  const t = tid || (p.tracks.find((k) => k.kind === 'overlay') || {}).id;
+  let q = p;
+  let track = t;
+  if (!track) { track = `tk${q.nextId}`; q = { ...q, nextId: q.nextId + 1, tracks: [...q.tracks, newTrack(track, 'overlay')] }; }
+  const image = o.kind === 'image';
+  const dur = image ? IMAGE_MAX : Math.max(MIN_LEN, num(o.dur, MIN_LEN));
+  const a = clamp(num(o.in, 0), 0, dur - MIN_LEN);
+  const item = {
+    id: q.nextId, track, src: null, name: String(o.name || ''), kind: image ? 'image' : 'video', dur, in: a, out: clamp(num(o.out, dur), a + MIN_LEN, dur),
+    speed: clamp(num(o.speed, 1), SPEEDS[0], SPEEDS[1]), volume: clamp(num(o.volume, 1), 0, 2), start: Math.max(0, num(o.start, 0)),
+    x: clamp(num(o.x, 0.5), 0, 1), y: clamp(num(o.y, 0.5), 0, 1), scale: clamp(num(o.scale, 0.5), 0.05, 4), opacity: clamp(num(o.opacity, 1), 0, 1),
+    hasAudio: !image && Boolean(o.hasAudio), ...(o.audioOff ? { audioOff: true } : {}),
+  };
+  return { ...q, nextId: q.nextId + 1, overlay: [...q.overlay, item] };
+}
+
 // Клипы без файла (после открытия проекта): им надо подставить файл с тем же именем
 export function missingSources(p) {
-  return [...p.video, ...p.audio].filter((x) => !x.src).map((x) => x.name);
+  return [...new Set([...p.video, ...(p.overlay || []), ...p.audio].filter((x) => !x.src).map((x) => x.name))];
 }
 
 export function attachSource(p, name, src) {
   const fix = (x) => (!x.src && x.name === name ? { ...x, src } : x);
-  return { ...p, video: p.video.map(fix), audio: p.audio.map(fix) };
+  return { ...p, video: p.video.map(fix), overlay: (p.overlay || []).map(fix), audio: p.audio.map(fix) };
 }

@@ -41,7 +41,7 @@ const stripMutants = [
 const E = 'web/app/editor.js';
 const app = 'tests/web/editor.spec.js';
 const win = [
-  { name: 'editor: audio drag without magnet', file: E, from: "        const s = snapSpan(Math.max(0, a.start + ds), a.out - a.in, pts, tol);", to: "        const s = { start: Math.max(0, a.start + ds), to: null };", app, grep: 'звук, отпущенный' },
+  { name: 'editor: audio drag without magnet', file: E, from: "        const s = snapSpan(Math.max(0, a.start + ds), K.audioLen(a), pts, tol);", to: "        const s = { start: Math.max(0, a.start + ds), to: null };", app, grep: 'звук, отпущенный' },
   { name: 'editor: magnet key does nothing', file: E, from: '    magnet: () => setMagnet(!magnet),', to: '    magnet: () => {},', app, grep: 'звук, отпущенный' },
   { name: 'editor: magnet tolerance 40 px', file: E, from: 'const SNAP_PX = 8;', to: 'const SNAP_PX = 40;', app, grep: 'звук, отпущенный' },
   { name: 'editor: playhead not a snap point', file: E, from: 'snapPoints(p0, { exclude, playhead: time })', to: 'snapPoints(p0, { exclude })', app, grep: 'магнит' },

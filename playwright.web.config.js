@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
-const PORT = 8187;
+const PORT = +(process.env.FB_PORT || 8187);
 export default defineConfig({
   testDir: 'tests/web',
   timeout: 120000,

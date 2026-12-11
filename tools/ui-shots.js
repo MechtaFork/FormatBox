@@ -38,8 +38,19 @@ const SCREENS = {
     await p.setInputFiles('#edMusic', [FIX('tone.wav')]);
     await p.waitForFunction(() => window.formatboxApp.editor.project.audio.length === 1);
     await p.click('#edAddText');
+    // этап 2: «поверх» (картинка в картинке) в правом верхнем углу
+    await p.evaluate(() => { window.formatboxApp.editor.time = 0.4; });
+    await p.setInputFiles('#edOverlayFile', [FIX('short.mp4')]);
+    await p.waitForFunction(() => window.formatboxApp.editor.project.overlay.length === 1);
+    await p.evaluate(() => { const e = window.formatboxApp.editor; e.select('overlay', e.project.overlay[0].id); });
+    await p.locator('#edInsp input[type="number"]').nth(4).fill('74');
+    await p.locator('#edInsp input[type="number"]').nth(4).dispatchEvent('change');
+    await p.locator('#edInsp input[type="number"]').nth(5).fill('26');
+    await p.locator('#edInsp input[type="number"]').nth(5).dispatchEvent('change');
+    await p.locator('#edInsp input[type="number"]').nth(6).fill('40');
+    await p.locator('#edInsp input[type="number"]').nth(6).dispatchEvent('change');
     await p.evaluate(() => { const e = window.formatboxApp.editor; e.time = 1.2; });
-    await p.waitForTimeout(500);
+    await p.waitForTimeout(800);
   } },
 };
 
