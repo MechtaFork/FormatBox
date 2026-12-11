@@ -2,7 +2,13 @@
 // экспорта), дорожки Видео / Звук / Текст, свойства выбранного, отмена и повтор, проект в файл, экспорт MP4.
 import * as T from '../core/timeline.js';
 import { exportPlan } from '../core/editplan.js';
+import { snapPoints, snap, snapSpan } from '../core/snap.js';
+import { thumbTimes, peaks, peakSlice, waveHeight, shuttle, keyAction, removeSelection, toggleSelect } from '../core/strip.js';
 import { enhanceAll } from './picker.js';
+
+const SNAP_PX = 8;            // магнит: допуск в пикселях шкалы (в секундах - по масштабу)
+const THUMB_H = 46;           // высота миниатюры кадра на дорожке видео
+const WAVE_RATE = 100;        // пиков волны в секунду исходника
 
 const FONT_CSS = { sans: 'system-ui, "Segoe UI", sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: 'Consolas, "Courier New", monospace', round: '"Arial Rounded MT Bold", "Trebuchet MS", sans-serif' };
 const fmtT = (s) => { const m = Math.floor(s / 60); const r = s - m * 60; return `${m}:${r < 10 ? '0' : ''}${r.toFixed(1)}`; };
@@ -30,13 +36,18 @@ export function drawCaption(cx, x, W, H) {
 export function createEditor(root, { app, t, toast }) {
   let h = T.createHistory(T.newProject());
   let time = 0;
-  let playing = false;
-  let sel = null;               // { track: 'video'|'audio'|'text', id }
+  let rate = 0;                 // скорость просмотра: 0 - стоит, 1 - играет, J/K/L - назад и быстрее
+  let sels = [];                // выделенное: [{ track: 'video'|'audio'|'text', id }], последнее - в «Свойствах»
+  let magnet = true;            // N - прилипание к краям и отметке
   let raf = 0;
   let last = 0;
   let exporting = false;
   const media = new Map();      // ключ -> { file, url, kind, el, dur }
   let mediaSeq = 0;
+  const thumbs = new Map();     // 'src@время' -> dataURL кадра (или '' пока ждёт)
+  const grabbers = new Map();   // src -> { el, queue, busy } - свой невидимый <video> на миниатюры
+  const waves = new Map();      // src -> { pk, rate } | null (нет звука) | 'wait'
+  const playingNow = () => rate !== 0;
   const P = () => h.present;
   const $ = (s) => root.querySelector(s);
 
@@ -48,6 +59,7 @@ export function createEditor(root, { app, t, toast }) {
         <div class="ed-transport">
           <button type="button" id="edPlay" class="icon play" aria-label=""><svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 2.5v11l9.5-5.5z" fill="currentColor"/></svg></button>
           <span id="edTime" class="ed-time"></span>
+          <span id="edRate" class="ed-rate" hidden></span>
           <input type="range" id="edSeek" min="0" max="1000" value="0" step="1">
         </div>
       </div>
@@ -62,6 +74,7 @@ export function createEditor(root, { app, t, toast }) {
       <button type="button" id="edDelete" data-t="ed.delete"></button>
       <button type="button" id="edUndo" class="icon" data-tt="ed.undo">↶</button>
       <button type="button" id="edRedo" class="icon" data-tt="ed.redo">↷</button>
+      <button type="button" id="edMagnet" class="icon" data-tt="ed.magnet" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3.5 2.5v5a4.5 4.5 0 0 0 9 0v-5"/><path d="M2 3h3M11 3h3" stroke-width="2.6"/></svg></button>
       <span class="sep"></span>
       <span class="ed-aspect"><span class="dim" data-t="ed.aspect"></span><span class="seg" id="edAspect" role="group"><button type="button" data-a="16:9">16:9</button><button type="button" data-a="9:16">9:16</button><button type="button" data-a="1:1">1:1</button></span></span>
       <span class="ed-zoom"><button type="button" id="edZoomOut" class="icon" data-tt="ed.zoomOut">−</button><button type="button" id="edZoomIn" class="icon" data-tt="ed.zoomIn">+</button></span>
@@ -79,6 +92,7 @@ export function createEditor(root, { app, t, toast }) {
         <div class="ed-lane short" id="laneAudio" data-track="audio"></div>
         <div class="ed-lane short" id="laneText" data-track="text"></div>
         <div class="ed-playhead" id="edHead"></div>
+        <div class="ed-snapline" id="edSnap" hidden></div>
       </div></div>
     </div>
     <input type="file" id="edFile" accept="video/*,image/*" multiple hidden>
@@ -91,11 +105,16 @@ export function createEditor(root, { app, t, toast }) {
   // ---------- правки через историю ----------
   function apply(next) {
     h = T.commit(h, next);
-    if (sel && !findSel()) sel = null;
+    pruneSel();
     time = Math.min(time, T.duration(P()));
     render();
   }
-  const findSel = () => sel && P()[sel.track].find((x) => x.id === sel.id);
+  const exists = (s) => P()[s.track].some((x) => x.id === s.id);
+  const pruneSel = () => { sels = sels.filter(exists); };
+  const isSel = (track, id) => sels.some((s) => s.track === track && s.id === id);
+  // в «Свойствах» - последнее выделенное (одно)
+  const primary = () => sels[sels.length - 1] || null;
+  const findSel = () => { const s = primary(); return s && P()[s.track].find((x) => x.id === s.id); };
 
   // ---------- файлы ----------
   function kindOfFile(f) {
@@ -120,11 +139,93 @@ export function createEditor(root, { app, t, toast }) {
       el.preload = 'auto'; el.muted = false; el.playsInline = true; el.src = url;
       el.onloadedmetadata = () => {
         media.set(key, { file, url, kind, el, dur: Number.isFinite(el.duration) ? el.duration : 1 });
-        el.onseeked = () => { if (!playing) draw(); };
+        el.onseeked = () => { if (!(rate > 0)) draw(); };
         resolve(key);
       };
       el.onerror = () => reject(new Error('unsupported'));
     });
+  }
+
+  // ---------- миниатюры кадров ----------
+  // Свой невидимый <video> на каждый файл: просмотр не дёргается, кадры берутся по очереди (seek -> холст -> JPEG).
+  function grabber(src) {
+    let g = grabbers.get(src);
+    if (g) return g;
+    const m = media.get(src);
+    const el = document.createElement('video');
+    el.muted = true; el.preload = 'auto'; el.playsInline = true; el.src = m.url;
+    g = { el, queue: [], busy: false, ready: new Promise((r) => { el.onloadeddata = r; el.onerror = r; }) };
+    grabbers.set(src, g);
+    return g;
+  }
+  const seekTo = (el, tt) => new Promise((r) => {
+    let to = 0;
+    const done = () => { clearTimeout(to); el.removeEventListener('seeked', done); r(); };
+    to = setTimeout(done, 3000);
+    el.addEventListener('seeked', done);
+    try { el.currentTime = tt; } catch { done(); }
+  });
+  async function pump(src) {
+    const g = grabber(src);
+    if (g.busy) return;
+    g.busy = true;
+    await g.ready;
+    const c = document.createElement('canvas');
+    while (g.queue.length) {
+      const tt = g.queue.shift();
+      const key = `${src}@${tt}`;
+      await seekTo(g.el, tt);
+      const vw = g.el.videoWidth || 16, vh = g.el.videoHeight || 9;
+      c.height = THUMB_H * 2; c.width = Math.round((c.height * vw) / vh);
+      try { c.getContext('2d').drawImage(g.el, 0, 0, c.width, c.height); thumbs.set(key, c.toDataURL('image/jpeg', 0.7)); } catch { thumbs.set(key, ''); }
+      for (const img of root.querySelectorAll(`img[data-k="${key}"]`)) { if (thumbs.get(key)) { img.src = thumbs.get(key); img.dataset.ok = '1'; } }
+    }
+    g.busy = false;
+  }
+  function thumbUrl(src, tt) {
+    const key = `${src}@${tt}`;
+    if (thumbs.has(key)) return thumbs.get(key) || null;
+    thumbs.set(key, '');
+    grabber(src).queue.push(tt);
+    pump(src);
+    return null;
+  }
+
+  // ---------- волна звука ----------
+  // Разбор в 8 кГц (волне больше не нужно), пики WAVE_RATE в секунду; нет звука или не разобрался - null.
+  async function loadWave(src) {
+    if (waves.has(src)) return;
+    waves.set(src, 'wait');
+    const m = media.get(src);
+    try {
+      const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      const buf = await new Ctx(1, 1, 8000).decodeAudioData(await m.file.arrayBuffer());
+      const chs = Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i));
+      waves.set(src, { pk: peaks(chs, Math.max(1, Math.ceil(buf.duration * WAVE_RATE))), rate: WAVE_RATE });
+    } catch { waves.set(src, null); }
+    renderTimeline();
+  }
+
+  // Волна куска [from, to) исходника на всю ширину холста; громкость клипа видна высотой (как в CapCut)
+  function drawWave(cv, src, from, to, gain) {
+    const w = waves.get(src);
+    const W = Math.max(1, Math.round(Math.min(cv.clientWidth, 8000))), H = Math.max(1, Math.round(cv.clientHeight));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = W * dpr; cv.height = H * dpr;
+    if (!w || w === 'wait') { cv.dataset.peak = '0'; return; }
+    const cols = Math.max(1, Math.floor(W / 2));
+    const sl = peakSlice(w.pk, w.rate, from, to, cols);
+    const g = cv.getContext('2d');
+    g.scale(dpr, dpr);
+    g.fillStyle = 'rgba(255, 255, 255, 0.82)';
+    let top = 0;
+    for (let i = 0; i < cols; i++) {
+      const v = waveHeight(sl[i] * gain);
+      top = Math.max(top, v);
+      const bh = Math.max(1, v * (H - 2));
+      g.fillRect(i * 2, (H - bh) / 2, 1.4, bh);
+    }
+    cv.dataset.peak = top.toFixed(3);
   }
 
   async function addFiles(list) {
@@ -164,7 +265,7 @@ export function createEditor(root, { app, t, toast }) {
     const [W, H] = [canvas.width, canvas.height];
     if (!m) { cx.fillStyle = '#222'; cx.globalAlpha = alpha; cx.fillRect(dx, 0, W, H); cx.globalAlpha = 1; return; }
     const el = m.el;
-    if (m.kind === 'video' && !playing && Math.abs(el.currentTime - srcT) > 0.04) { try { el.currentTime = srcT; } catch { /* ещё не готов */ } }
+    if (m.kind === 'video' && !(rate > 0) && Math.abs(el.currentTime - srcT) > 0.04) { try { el.currentTime = srcT; } catch { /* ещё не готов */ } }
     const iw = el.videoWidth || el.naturalWidth || W, ih = el.videoHeight || el.naturalHeight || H;
     const k = Math.min(W / iw, H / ih);
     const w = iw * k, hh = ih * k;
@@ -189,6 +290,8 @@ export function createEditor(root, { app, t, toast }) {
     $('#edTime').textContent = `${fmtT(time)} / ${fmtT(d)}`;
     $('#edSeek').value = d ? Math.round((time / d) * 1000) : 0;
     placeHead();
+    // «Разрезать» зависит от отметки: после перемотки по шкале кнопка не должна оставаться серой
+    $('#edSplit').disabled = T.splitAt(p, time) === p;
   }
 
   // ---------- воспроизведение ----------
@@ -196,11 +299,11 @@ export function createEditor(root, { app, t, toast }) {
     const p = P();
     const f = T.frameAt(p, time);
     const active = new Set();
-    if (f && playing) {
+    if (f && rate > 0) {
       const m = media.get(f.a.src);
       if (m && m.kind === 'video') {
         active.add(m.el);
-        m.el.playbackRate = f.a.speed;
+        m.el.playbackRate = Math.min(16, f.a.speed * rate);
         m.el.volume = Math.min(1, f.a.volume ?? 1);
         if (Math.abs(m.el.currentTime - f.aT) > 0.3) m.el.currentTime = f.aT;
         if (m.el.paused) m.el.play().catch(() => {});
@@ -211,8 +314,9 @@ export function createEditor(root, { app, t, toast }) {
       if (!m) continue;
       const g = T.audioGain(a, time);
       const local = time - a.start;
-      if (playing && local >= 0 && local < a.out - a.in) {
+      if (rate > 0 && local >= 0 && local < a.out - a.in) {
         active.add(m.el);
+        m.el.playbackRate = Math.min(16, rate);
         m.el.volume = Math.min(1, g);
         if (Math.abs(m.el.currentTime - (a.in + local)) > 0.3) m.el.currentTime = a.in + local;
         if (m.el.paused) m.el.play().catch(() => {});
@@ -224,27 +328,35 @@ export function createEditor(root, { app, t, toast }) {
   function tick(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    time += dt;
+    time += dt * rate;
     const d = T.duration(P());
-    if (time >= d) { time = d; setPlaying(false); }
+    if (time >= d) { time = d; setRate(0); }
+    else if (time <= 0 && rate < 0) { time = 0; setRate(0); }
     syncMedia();
     draw();
-    if (playing) raf = requestAnimationFrame(tick);
+    if (playingNow()) raf = requestAnimationFrame(tick);
   }
 
-  function setPlaying(on) {
-    playing = on && T.duration(P()) > 0;
-    if (playing && time >= T.duration(P()) - 0.01) time = 0;
+  const setPlaying = (on) => setRate(on ? 1 : 0);
+  // J/K/L и пробел: скорость и направление; назад - кадр за кадром перемоткой (звук молчит)
+  function setRate(v) {
+    rate = T.duration(P()) > 0 ? v : 0;
+    if (rate > 0 && time >= T.duration(P()) - 0.01) time = 0;
+    if (rate < 0 && time <= 0.01) time = T.duration(P());
     cancelAnimationFrame(raf);
-    if (playing) { last = performance.now(); raf = requestAnimationFrame(tick); }
+    if (playingNow()) { last = performance.now(); raf = requestAnimationFrame(tick); }
     syncMedia();
+    const rb = $('#edRate');
+    rb.hidden = rate === 0 || rate === 1;
+    rb.textContent = rate < 0 ? `◀ ×${-rate}` : `×${rate}`;
     const b = $('#edPlay');
+    const playing = playingNow();
     b.innerHTML = playing ? '<svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z" fill="currentColor"/></svg>' : '<svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 2.5v11l9.5-5.5z" fill="currentColor"/></svg>';
     b.setAttribute('aria-label', t(playing ? 'ed.pause' : 'ed.play'));
     b.title = b.getAttribute('aria-label');
   }
 
-  function seek(s) { time = Math.max(0, Math.min(T.duration(P()), s)); if (playing) syncMedia(); draw(); }
+  function seek(s) { time = Math.max(0, Math.min(T.duration(P()), s)); if (playingNow()) syncMedia(); draw(); }
 
   // ---------- таймлайн ----------
   // масштаб: 1 - всё видно целиком; «+» и Ctrl+колёсико - крупнее, дорожки листаются вбок
@@ -264,7 +376,7 @@ export function createEditor(root, { app, t, toast }) {
   function block(lane, { id, track, start, len, label, cls = '' }) {
     const k = pxPerSec();
     const b = document.createElement('div');
-    b.className = `ed-clip ${track} ${cls}${sel && sel.track === track && sel.id === id ? ' sel' : ''}`;
+    b.className = `ed-clip ${track} ${cls}${isSel(track, id) ? ' sel' : ''}`;
     b.style.left = `${start * k}px`;
     b.style.width = `${Math.max(6, len * k)}px`;
     b.dataset.id = id;
@@ -284,11 +396,25 @@ export function createEditor(root, { app, t, toast }) {
     const lay = T.layout(p);
     const lv = $('#laneVideo'), la = $('#laneAudio'), lt = $('#laneText');
     lv.innerHTML = ''; la.innerHTML = ''; lt.innerHTML = '';
+    const waveJobs = [];
     p.video.forEach((c, i) => {
       const b = block(lv, { id: c.id, track: 'video', start: lay[i].start, len: lay[i].len, label: `${c.name || '?'}${c.speed !== 1 ? ` ×${c.speed}` : ''}`, cls: c.kind });
+      filmstrip(b, c, lay[i].len * k);
+      if (c.kind === 'video' && c.src && media.get(c.src)) {
+        loadWave(c.src);
+        const w = waves.get(c.src);
+        if (w && w !== 'wait') { const cv = document.createElement('canvas'); cv.className = 'wave'; b.append(cv); waveJobs.push([cv, c.src, c.in, c.out, c.volume ?? 1]); }
+      }
       if (lay[i].overlap > 0) { const ov = document.createElement('span'); ov.className = 'ov'; ov.style.width = `${lay[i].overlap * k}px`; b.append(ov); }
     });
-    for (const a of p.audio) block(la, { id: a.id, track: 'audio', start: a.start, len: a.out - a.in, label: a.name || '♪' });
+    for (const a of p.audio) {
+      const b = block(la, { id: a.id, track: 'audio', start: a.start, len: a.out - a.in, label: a.name || '♪' });
+      if (a.src && media.get(a.src)) {
+        loadWave(a.src);
+        const cv = document.createElement('canvas'); cv.className = 'wave full'; b.prepend(cv);
+        waveJobs.push([cv, a.src, a.in, a.out, a.volume]);
+      }
+    }
     for (const x of p.text) block(lt, { id: x.id, track: 'text', start: x.start, len: x.end - x.start, label: x.text || '…' });
     const ruler = $('#edRuler');
     ruler.innerHTML = '';
@@ -297,26 +423,72 @@ export function createEditor(root, { app, t, toast }) {
     // шаг меток: не теснее 56 px
     const step = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300].find((x) => x * k >= 64) || 600;
     for (let s = 0; s <= total; s += step) { const m = document.createElement('span'); m.style.left = `${s * k}px`; m.textContent = fmtT(s).replace(/\.0$/, ''); ruler.append(m); }
+    // волна - после раскладки (холсту нужен размер)
+    for (const [cv, src, a, b, g] of waveJobs) drawWave(cv, src, a, b, g);
+  }
+
+  // Полоса кадров на клипе: видео - миниатюры по месту в исходнике, фото - сама картинка повтором
+  function filmstrip(b, c, widthPx) {
+    const m = c.src && media.get(c.src);
+    if (!m) return;
+    const strip = document.createElement('span');
+    strip.className = 'thumbs';
+    if (c.kind === 'image') {
+      strip.style.backgroundImage = `url("${m.url}")`;
+      strip.dataset.ok = '1';
+    } else {
+      const vw = m.el.videoWidth || 16, vh = m.el.videoHeight || 9;
+      const tw = Math.max(24, Math.round((THUMB_H * vw) / vh));
+      for (const tt of thumbTimes(c, widthPx, tw)) {
+        const img = document.createElement('img');
+        img.alt = ''; img.draggable = false; img.width = tw; img.height = THUMB_H;
+        img.dataset.k = `${c.src}@${tt}`;
+        const url = thumbUrl(c.src, tt);
+        if (url) { img.src = url; img.dataset.ok = '1'; }
+        strip.append(img);
+      }
+    }
+    b.prepend(strip);
   }
 
   // Перетаскивание: тело клипа видео - порядок, края - обрезка; звук и текст - место, края текста - время
+  // Магнит: тянутый край (или ближний край куска) прилипает к краям других клипов, звука, подписей, к 0 и к
+  // отметке, если ближе SNAP_PX пикселей; линия показывает, к чему прилипло. N или кнопка-магнит - выключить.
+  function showSnap(to) {
+    const s = $('#edSnap');
+    s.hidden = to === null;
+    if (to !== null) s.style.left = `${to * pxPerSec()}px`;
+    root.dataset.snapTo = to === null ? '' : String(to);
+  }
+
   function dragStart(e, track, id, el) {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    sel = { track, id };
+    const add = e.ctrlKey || e.metaKey || e.shiftKey;
+    if (add) { sels = toggleSelect(sels, { track, id }, true); render(); return; }
+    if (!isSel(track, id)) sels = [{ track, id }];
+    else sels = [...sels.filter((s) => !(s.track === track && s.id === id)), { track, id }];
     const edge = e.target.classList.contains('h') ? (e.target.classList.contains('l') ? 'l' : 'r') : null;
     const k = pxPerSec();
+    const tol = SNAP_PX / k;
     const x0 = e.clientX;
     const p0 = P();
     let next = p0;
+    // клипы видео после тянутого едут вместе с ним - к ним не липнуть
+    const vi = p0.video.findIndex((v) => v.id === id);
+    const exclude = track === 'video' ? p0.video.slice(vi).map((v) => v.id) : [id];
+    const pts = magnet ? snapPoints(p0, { exclude, playhead: time }) : [];
+    const lay0 = T.layout(p0);
     el.setPointerCapture?.(e.pointerId);
     const move = (ev) => {
-      const ds = (ev.clientX - x0) / k;
+      let ds = (ev.clientX - x0) / k;
+      let to = null;
+      const edgeSnap = (at) => { const s = snap(at + ds, pts, tol); to = s.to; ds = s.t - at; };
       if (track === 'video') {
         const c = p0.video.find((v) => v.id === id);
-        if (edge === 'l') next = T.trimClip(p0, id, c.in + ds * c.speed, c.out);
-        else if (edge === 'r') next = T.trimClip(p0, id, c.in, c.out + ds * c.speed);
+        if (edge === 'l') { edgeSnap(lay0[vi].start); next = T.trimClip(p0, id, c.in + ds * c.speed, c.out); }
+        else if (edge === 'r') { edgeSnap(lay0[vi].end); next = T.trimClip(p0, id, c.in, c.out + ds * c.speed); }
         else {
           const lay = T.layout(p0);
           const i = p0.video.findIndex((v) => v.id === id);
@@ -327,18 +499,26 @@ export function createEditor(root, { app, t, toast }) {
         }
       } else if (track === 'audio') {
         const a = p0.audio.find((v) => v.id === id);
-        next = T.updateAudio(p0, id, { start: a.start + ds });
+        const s = snapSpan(Math.max(0, a.start + ds), a.out - a.in, pts, tol);
+        to = s.to;
+        next = T.updateAudio(p0, id, { start: s.start });
       } else {
         const x = p0.text.find((v) => v.id === id);
-        if (edge === 'l') next = T.updateText(p0, id, { start: Math.min(x.end - T.MIN_LEN, x.start + ds) });
-        else if (edge === 'r') next = T.updateText(p0, id, { end: x.end + ds });
-        else next = T.updateText(p0, id, { start: x.start + ds, end: x.end + ds });
+        if (edge === 'l') { edgeSnap(x.start); next = T.updateText(p0, id, { start: Math.min(x.end - T.MIN_LEN, x.start + ds) }); }
+        else if (edge === 'r') { edgeSnap(x.end); next = T.updateText(p0, id, { end: x.end + ds }); }
+        else {
+          const s = snapSpan(Math.max(0, x.start + ds), x.end - x.start, pts, tol);
+          to = s.to;
+          next = T.updateText(p0, id, { start: s.start, end: s.start + x.end - x.start });
+        }
       }
+      showSnap(to);
       if (track !== 'video' || edge) { h = { ...h, present: next }; renderTimeline(); draw(); }
     };
     const up = () => {
       removeEventListener('pointermove', move);
       removeEventListener('pointerup', up);
+      showSnap(null);
       h = { ...h, present: p0 };
       apply(next === p0 ? p0 : next);
       renderInspector();
@@ -375,8 +555,15 @@ export function createEditor(root, { app, t, toast }) {
   function renderInspector() {
     const box = $('#edInsp');
     box.innerHTML = `<h3>${t('ed.inspector')}</h3>`;
+    if (sels.length > 1) {
+      const m = document.createElement('p'); m.className = 'ed-name'; m.textContent = t('ed.multi', { n: sels.length });
+      const hint = document.createElement('p'); hint.className = 'dim'; hint.textContent = t('ed.multiHint');
+      box.append(m, hint);
+      return;
+    }
     const it = findSel();
     if (!it) { const p = document.createElement('p'); p.className = 'dim'; p.textContent = t('ed.nothing'); box.append(p); return; }
+    const sel = primary();
     const p = P();
     const id = it.id;
     const title = document.createElement('p');
@@ -428,20 +615,30 @@ export function createEditor(root, { app, t, toast }) {
     enhanceAll(box);
   }
 
+  // Del: всё выделенное, видео - со сдвигом звука и подписей за ним (как в CapCut)
   function deleteSel() {
-    const it = findSel();
-    if (!it) return;
-    const p = P();
-    const next = sel.track === 'video' ? T.removeClip(p, it.id) : sel.track === 'audio' ? T.removeAudio(p, it.id) : T.removeText(p, it.id);
-    sel = null;
+    pruneSel();
+    if (!sels.length) return;
+    const next = removeSelection(P(), sels);
+    sels = [];
     apply(next);
+  }
+  function selectAll() {
+    const p = P();
+    sels = ['video', 'audio', 'text'].flatMap((track) => p[track].map((x) => ({ track, id: x.id })));
+    render();
+  }
+  function setMagnet(on) {
+    magnet = on;
+    $('#edMagnet').setAttribute('aria-pressed', String(on));
+    root.dataset.magnet = on ? '1' : '0';
   }
 
   function render() {
     for (const b of root.querySelectorAll('#edAspect button')) b.setAttribute('aria-pressed', String(b.dataset.a === P().aspect));
     $('#edUndo').disabled = !h.past.length;
     $('#edRedo').disabled = !h.future.length;
-    $('#edDelete').disabled = !findSel();
+    $('#edDelete').disabled = !sels.length;
     $('#edSplit').disabled = T.splitAt(P(), time) === P();
     $('#edExport').disabled = exporting || !(T.duration(P()) > 0);
     $('#edZoomOut').disabled = zoom <= 1;
@@ -524,13 +721,14 @@ export function createEditor(root, { app, t, toast }) {
   }
 
   // ---------- кнопки и клавиши ----------
-  $('#edPlay').addEventListener('click', () => setPlaying(!playing));
+  $('#edPlay').addEventListener('click', () => setPlaying(!playingNow()));
+  $('#edMagnet').addEventListener('click', () => setMagnet(!magnet));
   $('#edSeek').addEventListener('input', (e) => seek((+e.target.value / 1000) * T.duration(P())));
   $('#edAddMedia').addEventListener('click', () => $('#edFile').click());
   $('#edAddMusic').addEventListener('click', () => $('#edMusic').click());
   $('#edAddText').addEventListener('click', () => {
     const next = T.addText(P(), { text: t('ed.newText'), start: time, end: time + 3 });
-    sel = { track: 'text', id: next.text[next.text.length - 1].id };
+    sels = [{ track: 'text', id: next.text[next.text.length - 1].id }];
     apply(next);
     $('#edTextInput')?.focus();
   });
@@ -538,8 +736,8 @@ export function createEditor(root, { app, t, toast }) {
   $('#edMusic').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
   $('#edSplit').addEventListener('click', () => apply(T.splitAt(P(), time)));
   $('#edDelete').addEventListener('click', deleteSel);
-  $('#edUndo').addEventListener('click', () => { h = T.undo(h); if (sel && !findSel()) sel = null; render(); });
-  $('#edRedo').addEventListener('click', () => { h = T.redo(h); render(); });
+  $('#edUndo').addEventListener('click', () => { h = T.undo(h); pruneSel(); render(); });
+  $('#edRedo').addEventListener('click', () => { h = T.redo(h); pruneSel(); render(); });
   for (const b of root.querySelectorAll('#edAspect button')) b.addEventListener('click', () => apply(T.setAspect(P(), b.dataset.a)));
   $('#edSave').addEventListener('click', () => { download('project.fbproj', new Blob([T.saveProject(P())], { type: 'application/json' })); toast(t('ed.saved')); });
   $('#edOpen').addEventListener('click', () => $('#edProj').click());
@@ -549,7 +747,7 @@ export function createEditor(root, { app, t, toast }) {
     if (!f) return;
     try {
       const p = T.loadProject(await f.text());
-      sel = null; time = 0;
+      sels = []; time = 0;
       apply(p);
       const miss = T.missingSources(p);
       if (miss.length) toast(t('ed.missing', { names: miss.join(', ') }), 6000);
@@ -557,7 +755,7 @@ export function createEditor(root, { app, t, toast }) {
   });
   $('#edExport').addEventListener('click', doExport);
   for (const lane of root.querySelectorAll('.ed-lane')) {
-    lane.addEventListener('pointerdown', (e) => { if (e.target === lane) { sel = null; seek((e.clientX - lane.getBoundingClientRect().left) / pxPerSec()); render(); } });
+    lane.addEventListener('pointerdown', (e) => { if (e.target === lane) { sels = []; seek((e.clientX - lane.getBoundingClientRect().left) / pxPerSec()); render(); } });
   }
   $('#edRuler').addEventListener('pointerdown', (e) => seek((e.clientX - $('#laneVideo').getBoundingClientRect().left) / pxPerSec()));
   $('#edZoomIn').addEventListener('click', () => setZoom(zoom * 1.6));
@@ -565,23 +763,34 @@ export function createEditor(root, { app, t, toast }) {
   root.querySelector('.ed-scroll').addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.25 : 0.8)); } }, { passive: false });
   root.addEventListener('dragover', (e) => e.preventDefault());
   root.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); if (e.dataTransfer?.files?.length) addFiles([...e.dataTransfer.files]); });
+  // Клавиши - одна таблица в ядре (core/strip.js KEYS, она же в справке); здесь только что делает каждое действие
+  const ACTIONS = {
+    play: () => setPlaying(!playingNow()),
+    'shuttle-j': () => setRate(shuttle(rate, 'j')), 'shuttle-k': () => setRate(shuttle(rate, 'k')), 'shuttle-l': () => setRate(shuttle(rate, 'l')),
+    split: () => apply(T.splitAt(P(), time)),
+    delete: () => deleteSel(),
+    undo: () => $('#edUndo').click(), redo: () => $('#edRedo').click(),
+    'select-all': () => selectAll(), 'select-none': () => { sels = []; render(); },
+    magnet: () => setMagnet(!magnet),
+    'step-back': () => seek(time - 0.1), 'step-fwd': () => seek(time + 0.1),
+    'jump-back': () => seek(time - 1), 'jump-fwd': () => seek(time + 1),
+    start: () => seek(0), end: () => seek(T.duration(P())),
+    'zoom-in': () => setZoom(zoom * 1.6), 'zoom-out': () => setZoom(zoom / 1.6),
+    save: () => $('#edSave').click(),
+  };
   addEventListener('keydown', (e) => {
     if (root.closest('[hidden]') || app.view !== 'editor' || e.target.closest?.('input, textarea, select')) return;
-    const k = e.key.toLowerCase();
-    if (k === ' ') { e.preventDefault(); setPlaying(!playing); }
-    else if ((e.ctrlKey || e.metaKey) && k === 'z' && !e.shiftKey) { e.preventDefault(); $('#edUndo').click(); }
-    else if ((e.ctrlKey || e.metaKey) && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); $('#edRedo').click(); }
-    else if (k === 's' && !e.ctrlKey) { e.preventDefault(); $('#edSplit').click(); }
-    else if (k === 'delete') { e.preventDefault(); deleteSel(); }
-    else if (k === 'arrowleft') { e.preventDefault(); seek(time - (e.shiftKey ? 1 : 0.1)); }
-    else if (k === 'arrowright') { e.preventDefault(); seek(time + (e.shiftKey ? 1 : 0.1)); }
+    const act = keyAction(e);
+    if (!act) return;
+    e.preventDefault();
+    ACTIONS[act]();
   });
   addEventListener('resize', () => { if (!root.closest('[hidden]')) render(); });
 
   function relabel() {
     for (const el of root.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
     for (const el of root.querySelectorAll('[data-tt]')) { el.title = t(el.dataset.tt); el.setAttribute('aria-label', el.title); }
-    setPlaying(playing);
+    setRate(rate);
     render();
   }
 
@@ -598,7 +807,13 @@ export function createEditor(root, { app, t, toast }) {
     get history() { return h; },
     get time() { return time; },
     set time(v) { seek(v); },
-    select: (track, id) => { sel = { track, id }; render(); },
+    select: (track, id, add = false) => { sels = toggleSelect(sels, { track, id }, add); render(); },
+    get selection() { return sels.map((s) => ({ ...s })); },
+    get rate() { return rate; },
+    get magnet() { return magnet; },
+    pxPerSec: () => pxPerSec(),
+    wave: (src) => { const w = waves.get(src); return w && w !== 'wait' ? Math.max(...w.pk) : w === null ? 0 : -1; },
+    get media() { return [...media.keys()]; },
     exportPlanNow: () => exportPlan(P(), { video: P().video.map((c, i) => `ed${i}`), audio: P().audio.map((a, i) => `mu${i}`), text: P().text.map((x, i) => `tx${i}.png`) }),
     doExport,
   };

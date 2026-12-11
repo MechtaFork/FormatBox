@@ -508,12 +508,12 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .ed-aspect { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
 .ed-tl { display: grid; grid-template-columns: 74px minmax(0, 1fr); column-gap: 10px; }
 .ed-labels { display: flex; flex-direction: column; gap: 8px; padding-top: 26px; }
-.ed-labels span { display: flex; align-items: center; height: 52px; font-size: 13px; color: var(--text-dim); }
+.ed-labels span { display: flex; align-items: center; height: 64px; font-size: 13px; color: var(--text-dim); }
 .ed-labels span:nth-child(n+2) { height: 38px; }
 .ed-scroll { position: relative; overflow-x: auto; overflow-y: hidden; padding-bottom: 6px; }
 .ed-inner { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 100%; }
 .ed-inner .ed-ruler { height: 18px; }
-.ed-inner .ed-lane { height: 52px; }
+.ed-inner .ed-lane { height: 64px; }
 .ed-inner .ed-lane.short { height: 38px; }
 .ed-zoom { display: inline-flex; gap: 6px; }
 @media (max-width: 760px) { .ed-tl { grid-template-columns: 44px minmax(0, 1fr); } .ed-labels span { font-size: 11px; } }
@@ -526,3 +526,18 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .ed-insp .swatch { width: 22px; height: 22px; flex: none; }
 .ed-inner .ed-playhead { top: 22px; }
 .ed-inner .ed-playhead::before { content: ""; position: absolute; left: -5px; top: -4px; width: 12px; height: 8px; background: #ff4d6d; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+
+/* Этап 1 редактора (шкала): миниатюры кадров, волна звука, магнит, J/K/L. Клип видео как в CapCut: полоса кадров,
+   под ней волна своего звука, имя - плашкой поверх кадров */
+.ed-clip .thumbs { position: absolute; left: 0; right: 0; top: 0; height: 46px; display: flex; overflow: hidden; pointer-events: none; background-size: auto 100%; background-repeat: repeat-x; background-position: left center; }
+.ed-clip .thumbs img { flex: none; height: 100%; object-fit: cover; background: rgba(0, 0, 0, 0.25); border-right: 1px solid rgba(0, 0, 0, 0.25); }
+.ed-clip .wave { position: absolute; left: 0; bottom: 0; width: 100%; height: 12px; pointer-events: none; background: rgba(0, 0, 0, 0.3); }
+.ed-clip .wave.full { top: 0; height: 100%; background: none; opacity: 0.55; }
+.ed-clip.video .lbl { position: absolute; top: 4px; left: 12px; flex: none; max-width: calc(100% - 24px); padding: 1px 7px; border-radius: 5px; background: rgba(0, 0, 0, 0.55); font-size: 11.5px; line-height: 16px; z-index: 1; }
+.ed-clip .lbl { position: relative; z-index: 1; }
+.ed-clip .h { position: relative; z-index: 2; }
+.ed-clip .h.r { margin-left: auto; }
+.ed-clip.video .h { background: rgba(255, 255, 255, 0.45); }
+.ed-snapline { position: absolute; top: 22px; bottom: 0; width: 0; border-left: 2px dashed #ffd60a; pointer-events: none; z-index: 6; }
+.ed-rate { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--accent-grad); color: var(--on-accent); font-variant-numeric: tabular-nums; }
+.ed-bar #edMagnet[aria-pressed="true"] { background: var(--accent-grad); color: var(--on-accent); border-color: transparent; }
