@@ -71,10 +71,6 @@ export async function runJob(job, ctl) {
   return { ...saved, heights: res.heights, report: res.report };
 }
 
-export async function runJoin(job, ctl) {
-  return ctl.platform.concat(job.parts, job.to, job.opts, ctl);
-}
-
 export async function runText3d(job, ctl) {
   const res = await callWorker('text3d', { text: job.text, to: job.to, opts: job.opts }, { signal: ctl.signal, progress: ctl.progress });
   return ctl.platform.save({ ...job, name: `${job.text.slice(0, 40).replace(/[^\p{L}\p{N} _-]+/gu, '_') || 'text'}.txt` }, res.bytes, job.to, '');

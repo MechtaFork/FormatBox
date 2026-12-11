@@ -49,14 +49,10 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 .grow { flex: 1; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
-.top { position: relative; z-index: 30; }
 .top, .bottom { display: flex; align-items: center; gap: 8px; padding: 8px 10px; flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 8px; font-size: 17px; margin-right: 6px; background: none; border-color: transparent; padding: 2px 8px 2px 4px; }
 .brand:hover:not(:disabled) { background: var(--glass-bg-soft); }
 button.icon { width: 34px; min-width: 34px; padding: 0; font-weight: 700; font-size: 16px; border-radius: 50%; height: 34px; }
-.menu { position: relative; }
-.popup { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; display: flex; flex-direction: column; gap: 4px; padding: 6px; min-width: 180px; background: var(--app-base); }
-.popup button { text-align: left; }
 
 .drop { display: grid; place-items: center; min-height: 110px; padding: 16px; text-align: center; border-style: dashed; border-width: 2px; color: var(--text-dim); cursor: pointer; }
 .drop.small { min-height: 40px; padding: 6px; }
@@ -68,7 +64,6 @@ button.icon { width: 34px; min-width: 34px; padding: 0; font-weight: 700; font-s
 .chips button { border-radius: 999px; padding: 4px 12px; min-height: 28px; }
 .chips button.on { background: var(--accent-grad); color: var(--on-accent); }
 
-.work { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.25fr); gap: 10px; flex: 1; min-height: 0; }
 .queue, .panel { padding: 10px 12px; min-width: 0; overflow: auto; }
 .queue h2 { font-size: 15px; margin: 0 0 8px; }
 #queue { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -83,7 +78,6 @@ button.icon { width: 34px; min-width: 34px; padding: 0; font-weight: 700; font-s
 .job.failed .meta { color: var(--danger); }
 .job.done .state { color: var(--success); }
 
-#panelBody { display: flex; flex-direction: column; gap: 8px; }
 .panel h3 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
 .panel fieldset { border: 1px solid var(--glass-border); border-radius: 10px; margin: 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
 .panel legend { color: var(--text-dim); padding: 0 4px; }
@@ -122,7 +116,6 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
 /* Узкое окно: одна колонка, кнопки переносятся */
 @media (max-width: 760px) {
   body { padding: 6px; gap: 6px; }
-  .work { grid-template-columns: 1fr; }
   .field > label { min-width: 0; flex-basis: 100%; }
   .drop { min-height: 70px; }
   .brand b { display: none; }
@@ -426,8 +419,9 @@ body { gap: 14px; padding: 14px; }
   #langSel + .dd-btn, .top .dd:has(#langSel) { display: none; }
   .job { grid-template-columns: 40px minmax(0, 1fr) auto; padding: 14px; gap: 10px 12px; }
   .job .ic { width: 40px; height: 40px; }
-  .job .j-conv { grid-column: 1 / 3; grid-row: 2; }
-  .job .acts { grid-column: 3; grid-row: 1 / 3; flex-direction: column; align-items: stretch; }
+  /* 11.12: строка формата во всю ширину карточки - в колонке под значком и именем она вылезала на 24 px */
+  .job .j-conv { grid-column: 1 / -1; grid-row: 2; }
+  .job .acts { grid-column: 3; grid-row: 1; flex-direction: column; align-items: stretch; }
   .job .acts .job-remove { align-self: flex-end; }
   .job-settings .field > label { min-width: 0; }
   .drop { min-height: 200px; }
@@ -490,7 +484,7 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 @media (max-width: 760px) {
   .job { padding-right: 56px; }
   .job .acts .job-remove { position: absolute; top: 12px; right: 12px; }
-  .job .acts { grid-column: 3; grid-row: 1 / 3; flex-direction: column; align-items: stretch; }
+  .job .acts { grid-column: 3; grid-row: 1; flex-direction: column; align-items: stretch; }
   .meta .dot { display: none; }
   .meta .state { display: block; }
 }

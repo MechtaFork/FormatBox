@@ -87,12 +87,13 @@ test('ревью №13: WAV 24 бита с одной обрезкой оста�
 });
 
 // Ревью №2 (поля склейки) снято 18.11: склейка теперь в видеоредакторе (законы ядра tests/core/timeline.test.js,
-// экспорт - ui.spec «склейка двух видео через Инструменты»). Здесь: выбранные видео встают на дорожку все и по порядку
+// экспорт - ui.spec «склейка двух видео через Инструменты»). Здесь: выбранные видео встают на дорожку все и по порядку;
+// выбранная картинка и НЕвыбранное видео на дорожку не попадают (11.12: старая склейка-задание удалена как мёртвая)
 test('«Склеить видео»: выбранные в очереди видео встают на дорожку редактора по порядку, длина - сумма', async ({ page }) => {
   await openApp(page);
-  await addFiles(page, 'clip.mp4', 'short.mp4', 'photo.jpg');
+  await addFiles(page, 'clip.mp4', 'photo.jpg', 'short.mp4', 'clip.mp4');
   await selectJob(page, 0);
-  await page.locator('#queue .job').nth(1).click({ position: { x: 10, y: 10 }, modifiers: ['Control'] });
+  for (const i of [1, 2]) await page.locator('#queue .job').nth(i).click({ position: { x: 10, y: 10 }, modifiers: ['Control'] });
   await page.click('#toolsBtn');
   await page.click('#toolJoin');
   await page.waitForFunction(() => window.formatboxApp.editor.project.video.length === 2);

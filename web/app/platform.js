@@ -28,13 +28,6 @@ function webPlatform() {
       const res = await ffmpegConvert({ bytes, ext, to: job.to, opts }, ctl);
       return this.save(job, res.bytes, job.to, ctl.tag || '');
     },
-    async concat(jobs, to, opts, ctl) {
-      const { ffmpegConcat } = await import('./ffmpeg-web.js');
-      const items = [];
-      for (const j of jobs) items.push({ bytes: await this.read(j), ext: j.ext });
-      const res = await ffmpegConcat(items, to, opts, ctl);
-      return this.save(jobs[0], res.bytes, to, 'joined');
-    },
     // Закон имён и здесь: в выбранной папке - по её списку, при скачивании - по уже выданным именам
     async save(job, bytes, to, tag = '') {
       if (dir) {
@@ -111,9 +104,6 @@ function desktopPlatform(fb) {
     },
     async decode(job, opts, ctl) {
       return (await call('decode', { input: job.src.path, opts }, ctl)).bytes;
-    },
-    async concat(jobs, to, opts, ctl) {
-      return call('concat', { inputs: jobs.map((j) => j.src.path), to, opts, outDir }, ctl);
     },
     async office(job, ctl) {
       return call('office', { input: job.src.path, from: job.ext, to: job.to, outDir }, ctl);

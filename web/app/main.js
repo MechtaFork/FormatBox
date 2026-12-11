@@ -4,7 +4,7 @@ import { makePlatform } from './platform.js';
 import { createQueue } from '../core/queue.js';
 import { detect, targetsFor, extOf } from '../core/formats.js';
 import { presetsFor, applyPreset } from '../core/presets.js';
-import { runJob, runJoin, runText3d, defaultTarget, releaseJob } from './run.js';
+import { runJob, runText3d, defaultTarget, releaseJob } from './run.js';
 import { renderPanel } from './panel.js';
 import { createMenuScene } from './menu.js';
 import { renderHelp } from './help.js';
@@ -148,7 +148,7 @@ export async function addFiles(list) {
 
 function selectedJobs() { return app.jobs.filter((j) => app.selected.has(j.id)); }
 
-const KIND_SHORT = { video: '▶', audio: '♪', image: '▣', doc: '≡', archive: '▤', mesh: '◆', gcode: 'G', join: '▶', text3d: 'T' };
+const KIND_SHORT = { video: '▶', audio: '♪', image: '▣', doc: '≡', archive: '▤', mesh: '◆', gcode: 'G', text3d: 'T' };
 
 // Очередь как у сайтов-конвертеров: у каждого файла его формат -> выбор цели, «Настройки» раскрытием под строкой
 function renderQueue() {
@@ -172,7 +172,7 @@ function renderQueue() {
     li.className = `job ${job.state}${open ? ' sel' : ''}`;
     li.dataset.id = job.id;
     li.tabIndex = 0;
-    const kind = job.kind === 'join' ? 'video' : job.kind === 'text3d' ? 'mesh' : job.kind;
+    const kind = job.kind === 'text3d' ? 'mesh' : job.kind;
     const ic = document.createElement('span');
     ic.className = 'ic';
     ic.style.setProperty('--k', KIND_COLOR[kind] || '#8a8fa3');
@@ -263,7 +263,6 @@ function renderQueue() {
 }
 
 function jobTargets(job) {
-  if (job.kind === 'join') return ['mp4', 'webm', 'mkv', 'mov', 'avi'];
   if (job.kind === 'text3d') return ['stl', 'obj', '3mf', 'ply', 'glb'];
   if (job.kind === 'gcode') return ['gcode'];
   if (job.kind === 'image' && job.opts.to3d) return ['stl', 'obj', '3mf', 'ply', 'glb'];
@@ -550,7 +549,7 @@ async function boot() {
     concurrency: 1,
     run: (job, ctl) => {
       const real = job.input;
-      const runner = real.kind === 'join' ? runJoin : real.kind === 'text3d' ? runText3d : runJob;
+      const runner = real.kind === 'text3d' ? runText3d : runJob;
       return runner(real, { ...ctl, platform: app.platform, progress: (p) => { real.progress = p; ctl.progress(p); } });
     },
     onChange: (q) => {

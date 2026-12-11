@@ -66,6 +66,16 @@ for (const theme of ['glass', 'light']) {
     const q = await page.locator('#queue .job').nth(2).boundingBox();
     const p = await page.locator('#panel').boundingBox();
     expect(p.y).toBeGreaterThanOrEqual(q.y + q.height - 10);
+    // 11.12: строка файла на телефоне - имя целиком (не «...»), формат своей строкой под именем, а не втиснут рядом
+    const rows = await page.locator('#queue .job').evaluateAll((jobs) => jobs.map((j) => {
+      const n = j.querySelector('.name'), c = j.querySelector('.j-conv');
+      return { name: n.textContent, cut: n.scrollWidth - n.clientWidth, under: c.getBoundingClientRect().top - n.getBoundingClientRect().bottom, conv: c.scrollWidth - c.clientWidth };
+    }));
+    for (const r of rows) {
+      expect(r.cut, `${r.name}: имя обрезано`).toBeLessThanOrEqual(1);
+      expect(r.under, `${r.name}: формат не под именем`).toBeGreaterThanOrEqual(-1);
+      expect(r.conv, `${r.name}: строка формата не влезает в свою колонку`).toBeLessThanOrEqual(1);
+    }
     for (const sel of ['#addFiles', '#startAll', '#queue .job >> nth=0 >> .job-to']) {
       const b = await page.locator(sel).boundingBox();
       expect(b.x).toBeGreaterThanOrEqual(0);

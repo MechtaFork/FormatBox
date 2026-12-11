@@ -1,6 +1,6 @@
 // ffmpeg.wasm в браузере: грузится один раз по первой нужде, работает в своём Worker.
 // Отмена - terminate(): процесс убивается целиком, следующий вызов загрузит его заново (из кэша).
-import { runMediaJob, runConcatJob } from '../core/ffjob.js';
+import { runMediaJob } from '../core/ffjob.js';
 import { parseProbe, parseProgress } from '../core/media.js';
 
 const BASE = new URL('../vendor/', import.meta.url).href;
@@ -112,34 +112,6 @@ export function ffmpegProbe({ bytes, ext }, { onLoading } = {}) {
     await inst.writeFile(input, bytes.slice());
     try { return await probeIn(inst, input); } finally { await inst.deleteFile(input).catch(() => {}); }
   });
-}
-
-export function ffmpegConcat(items, to, opts, ctl = {}) {
-  return serial(() => concatNow(items, to, opts, ctl));
-}
-
-async function concatNow(items, to, opts, { signal, progress, onLoading } = {}) {
-  if (signal?.aborted) throw new Error('canceled');
-  const inst = await instance(onLoading);
-  const n = ++calls;
-  const inputs = [];
-  for (let i = 0; i < items.length; i++) {
-    const name = `j${n}-${i}.${safeExt(items[i].ext)}`;
-    await inst.writeFile(name, items[i].bytes.slice());
-    inputs.push(name);
-  }
-  const output = `joined${n}.${safeExt(to)}`;
-  try {
-    await runConcatJob({
-      probeAll: async () => { const list = []; for (const n of inputs) list.push(await probeIn(inst, n)); return list; },
-      exec: (args, { duration, onProgress }) => exec(inst, args, { signal, duration, onProgress }),
-      outSize: async () => (await inst.readFile(output)).length,
-      inputs, output, to, opts: { ...opts, wasm: true },
-    }, { signal, progress });
-    return { bytes: await inst.readFile(output) };
-  } finally {
-    if (ff === inst) for (const n of [...inputs, output]) await inst.deleteFile(n).catch(() => {});
-  }
 }
 
 // Видеоредактор: свои файлы и готовая команда (план - core/editplan.js). files: [{ name, bytes }]

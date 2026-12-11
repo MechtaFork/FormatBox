@@ -85,9 +85,9 @@ node tools/mutate.js
   archive round trip is byte for byte; the WAV header has the chosen bit depth and rate, 8 bit has at most 256 levels;
   a replayed melody keeps the channel count, tempo and length within 2 % and the note pitches.
 - **Branch coverage** (c8): core ≥ 90 %, all non-window code ≥ 80 %, checked in CI.
-- **Mutants** (`tools/mutate.js`): every law catches its own deliberately broken copy of the code.
+- **Mutants** (`tools/mutate.js`): every law catches its own deliberately broken copy of the code - 248 of 248 (11.12).
 - **Video editor** (core without a window): the result length = sum of clips minus transition overlaps, a trim never leaves the clip, a split keeps the length, undo brings back exactly the previous project, a project saves and opens without loss; the ffmpeg plan has an input per clip and each transition exactly where its clip starts. Exporting two 3 s clips gives a 6 s MP4.
-- **Look**: dialogs and panels keep >= 20 px to their text, no system checkboxes, group frames or players, popups stay inside the page with 20 px, a file row does not break on a phone, editor ruler labels never crowd, light-theme fields are lighter than the panel.
+- **Look**: dialogs and panels keep >= 20 px to their text, no system checkboxes, group frames or players, popups stay inside the page with 20 px, a file row does not break on a phone, editor ruler labels never crowd, light-theme fields are lighter than the panel, an open list is above everything (start screen and header), on a 380 px phone the file name is whole and the format line fits the card.
 - **Start screen and help**: the menu reads over the live belt (lightness spread in the frame +40 px around the card ≤ 0.07, 10 frames, 1920x1080 and 360x640, two themes, a control of the measurement), the belt stays below the menu; the help names every format, preset and every panel field (a new field without help is red); list chevrons have air, number fields have no system spinner.
 - **Window** (Playwright): the web version in headless Chromium and the desktop version in an invisible Electron window:
   real conversions, cancel, five themes with a contrast check, a 380 px window, 20 runs without memory growth.

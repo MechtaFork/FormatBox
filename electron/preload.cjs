@@ -16,7 +16,6 @@ contextBridge.exposeInMainWorld('formatbox', {
   ffmpeg: (job) => ipcRenderer.invoke('fb:ffmpeg', job),
   ffmpegBytes: (job) => ipcRenderer.invoke('fb:ffmpeg-bytes', job),
   decode: (job) => ipcRenderer.invoke('fb:decode', job),
-  concat: (job) => ipcRenderer.invoke('fb:concat', job),
   office: (job) => ipcRenderer.invoke('fb:office', job),
   cancel: (id) => ipcRenderer.invoke('fb:cancel', id),
   save: (msg) => ipcRenderer.invoke('fb:save', msg),

@@ -369,3 +369,25 @@ test('чипы справки на 360 не обрезаны молча: ест�
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect.poll(async () => { const q = await state(); return [q.cut, q.more]; }).toEqual([0, false]);
 });
+
+// Закон 11.12: открытый список (.pop, в конце body) поверх всего - и над стартовым экраном (fixed, z-index 60),
+// и над шапкой и зоной сброса окна: середина каждого пункта при клике попадает в сам список
+test('открытый список поверх всего: на стартовом экране и под шапкой окна', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openApp(page, { menu: true });
+  const covered = () => page.evaluate(() => {
+    const pop = [...document.querySelectorAll('.pop')].find((p) => p.getClientRects().length);
+    if (!pop) return ['список не открылся'];
+    return [...pop.querySelectorAll('.dd-item')].map((it) => {
+      const r = it.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return pop.contains(hit) ? '' : `${it.textContent.trim()} под ${hit?.id || hit?.className || hit?.tagName}`;
+    }).filter(Boolean);
+  });
+  await page.locator('.dd:has(#menuTheme) .dd-btn').click();
+  expect(await covered(), 'стартовый экран').toEqual([]);
+  await page.keyboard.press('Escape');
+  await page.click('#menuStart');
+  await page.locator('.top .dd:has(#themeSel) .dd-btn').click();
+  expect(await covered(), 'шапка окна').toEqual([]);
+});

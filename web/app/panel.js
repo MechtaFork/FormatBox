@@ -13,8 +13,6 @@ const isVideoOut = (j) => VIDEO.includes(j.to);
 const isAudioOut = (j) => AUDIO.includes(j.to);
 const isImageOut = (j) => j.kind === 'image' && !MESH_TARGETS.includes(j.to);
 const to3d = (j) => j.kind === 'image' && MESH_TARGETS.includes(j.to);
-// склейка умеет только это: остальные поля видео до неё не доходят
-const JOIN_FIELDS = new Set(['maxMb', 'maxPx', 'maxPxN', 'quality', 'fps']);
 
 // type: select | number | range | check | text; opts - [значение, ключ подписи]
 const FIELDS = [
@@ -178,7 +176,7 @@ export function renderPanel(root, jobs, ctx) {
   root.append(el('h3', { text: jobs.length > 1 ? `${job.name} +${jobs.length - 1}` : job.name }));
 
   // во что превратить
-  const targets = job.kind === 'join' ? VIDEO.filter((v) => v !== 'gif') : job.kind === 'text3d' ? MESH_TARGETS : job.kind === 'gcode' ? ['gcode'] : ctx.targetsFor(job);
+  const targets = job.kind === 'text3d' ? MESH_TARGETS : job.kind === 'gcode' ? ['gcode'] : ctx.targetsFor(job);
   const extraTargets = job.kind === 'image' && job.opts.to3d ? MESH_TARGETS : [];
   const list = job.opts.to3d ? extraTargets : targets;
   const toSel = el('select', { id: 'opt-to' });
@@ -198,7 +196,7 @@ export function renderPanel(root, jobs, ctx) {
   fillPreview(preview, job, ctx);
 
   const groups = new Map();
-  const visible = FIELDS.filter((f) => f.show(job) && (job.kind !== 'join' || JOIN_FIELDS.has(f.id)));
+  const visible = FIELDS.filter((f) => f.show(job));
   for (const f of visible) {
     const value = f.get(job.opts, job);
     const onSet = (v, final) => {

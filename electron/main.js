@@ -4,7 +4,7 @@ import { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, screen } fro
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { findFfmpeg, convertFile, convertBytes, decodeToWav, concatFiles, probe } from './backend/ffmpeg.js';
+import { findFfmpeg, convertFile, convertBytes, decodeToWav, probe } from './backend/ffmpeg.js';
 import { findOffice, findPandoc, convertOffice, LIBREOFFICE_URL } from './backend/office.js';
 import { saveBytes } from './backend/files.js';
 import { createGuard, checkTarget, checkTag } from './backend/guard.js';
@@ -129,7 +129,6 @@ function registerIpc() {
   ipcMain.handle('fb:ffmpeg', (e, { id, input, to, opts, outDir, tag }) => withJob(id, async (signal) => done(await convertFile(await ffmpegBin(), { input: guard.file(input), to: checkTarget(to), opts, outDir: guard.outDir(outDir), tag: checkTag(tag) }, { signal, progress: progressSender(e, id) }))));
   ipcMain.handle('fb:ffmpeg-bytes', (e, { id, bytes, ext, source, to, opts, outDir, tag }) => withJob(id, async (signal) => done(await convertBytes(await ffmpegBin(), { bytes, ext: checkTarget(ext), source: guard.file(source), to: checkTarget(to), opts, outDir: guard.outDir(outDir), tag: checkTag(tag) }, { signal, progress: progressSender(e, id) }))));
   ipcMain.handle('fb:decode', (e, { id, input, opts }) => withJob(id, async (signal) => ({ bytes: await decodeToWav(await ffmpegBin(), { input: guard.file(input), opts }, { signal }) })));
-  ipcMain.handle('fb:concat', (e, { id, inputs, to, opts, outDir }) => withJob(id, async (signal) => done(await concatFiles(await ffmpegBin(), { inputs: inputs.map((p) => guard.file(p)), to: checkTarget(to), opts, outDir: guard.outDir(outDir) }, { signal, progress: progressSender(e, id) }))));
   ipcMain.handle('fb:office', (e, { id, input, from, to, outDir }) => withJob(id, async (signal) => { await toolsReady; return done(await convertOffice({ tools, input: guard.file(input), from: checkTarget(from), to: checkTarget(to), outDir: guard.outDir(outDir) }, { signal })); }));
   ipcMain.handle('fb:cancel', (e, id) => { jobs.get(id)?.abort(); return true; });
   // без исходного файла (текст в 3D) результат кладётся в выбранную папку или в «Документы»
