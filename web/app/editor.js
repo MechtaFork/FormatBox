@@ -65,10 +65,11 @@ export function createEditor(root, { app, t, toast }) {
       <span class="sep"></span>
       <span class="ed-aspect"><span class="dim" data-t="ed.aspect"></span><span class="seg" id="edAspect" role="group"><button type="button" data-a="16:9">16:9</button><button type="button" data-a="9:16">9:16</button><button type="button" data-a="1:1">1:1</button></span></span>
       <span class="ed-zoom"><button type="button" id="edZoomOut" class="icon" data-tt="ed.zoomOut">−</button><button type="button" id="edZoomIn" class="icon" data-tt="ed.zoomIn">+</button></span>
-      <span class="grow"></span>
-      <button type="button" id="edOpen" data-t="ed.open"></button>
-      <button type="button" id="edSave" data-t="ed.save"></button>
-      <button type="button" id="edExport" class="primary" data-t="ed.export"></button>
+      <span class="ed-proj">
+        <button type="button" id="edOpen" data-t="ed.open" data-tt="ed.openTip"></button>
+        <button type="button" id="edSave" data-t="ed.save" data-tt="ed.saveTip"></button>
+        <button type="button" id="edExport" class="primary" data-t="ed.export"></button>
+      </span>
     </div>
     <div class="ed-timeline surface ed-tl" id="edTimeline">
       <div class="ed-labels"><span data-t="ed.trackVideo"></span><span data-t="ed.trackAudio"></span><span data-t="ed.trackText"></span></div>

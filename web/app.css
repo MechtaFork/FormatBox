@@ -524,3 +524,11 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .ed-zoom { display: inline-flex; gap: 6px; }
 @media (max-width: 760px) { .ed-tl { grid-template-columns: 44px minmax(0, 1fr); } .ed-labels span { font-size: 11px; } }
 .ed-inner .ed-playhead { top: 0; bottom: 0; }
+
+/* 11.12, мелочи 18.11: «Экспорт MP4» уходил один на вторую строку - проект и экспорт переносятся только вместе и
+   прижаты вправо; цвета подписи - в одну строку; линия времени не заходит на подписи шкалы */
+.ed-proj { display: inline-flex; gap: 8px; margin-left: auto; flex-wrap: nowrap; }
+.ed-insp .swatches { flex-wrap: nowrap; gap: 5px; }
+.ed-insp .swatch { width: 22px; height: 22px; flex: none; }
+.ed-inner .ed-playhead { top: 22px; }
+.ed-inner .ed-playhead::before { content: ""; position: absolute; left: -5px; top: -4px; width: 12px; height: 8px; background: #ff4d6d; clip-path: polygon(0 0, 100% 0, 50% 100%); }

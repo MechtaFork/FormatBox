@@ -199,3 +199,35 @@ test('светлая тема: поля ввода светлее панели, 
     expect((x.bg + 0.05) / (x.border + 0.05)).toBeGreaterThan(1.35);
   }
 });
+
+// 11. Мелочи 18.11 (главная): «Экспорт MP4» один на второй строке, цвета подписи переносом, линия времени на подписях
+// шкалы. Законы на 4 ширинах и обоих языках: кнопки проекта и экспорт всегда в одной строке (и с 1400 вся панель -
+// одна строка), образцы цвета - одной строкой, линия времени начинается под шкалой.
+for (const lang of ['ru', 'en']) {
+  for (const size of [WIDE, { width: 1400, height: 900 }, { width: 1100, height: 800 }, { width: 1000, height: 700 }]) {
+    test(`редактор ${lang} ${size.width}: экспорт не один в строке, цвета одной строкой, линия времени под шкалой`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await openApp(page, { lang, query: 'view=editor' });
+      await page.setInputFiles('#edFile', ['tests/fixtures/clip.mp4']);
+      await page.waitForFunction(() => window.formatboxApp.editor.project.video.length === 1);
+      await page.click('#edAddText');
+      await page.evaluate(() => { window.formatboxApp.editor.time = 0.5; });
+      await page.waitForTimeout(200);
+      const r = await page.evaluate(() => {
+        const mid = (el) => { const b = el.getBoundingClientRect(); return Math.round((b.top + b.bottom) / 2); };
+        const bar = [...document.querySelectorAll('.ed-bar button')].filter((b) => b.getClientRects().length);
+        const rowOf = (el) => bar.filter((b) => Math.abs(mid(b) - mid(el)) < 6).length;
+        const sw = [...document.querySelectorAll('#edInsp .swatch')].map(mid);
+        const head = document.querySelector('#edHead').getBoundingClientRect();
+        const ruler = document.querySelector('#edRuler').getBoundingClientRect();
+        return { exportRow: rowOf(document.querySelector('#edExport')), rows: new Set(bar.map(mid)).size,
+          swatches: sw.length, swatchRows: new Set(sw).size, headTop: head.top, rulerBottom: ruler.bottom };
+      });
+      expect(r.exportRow).toBeGreaterThanOrEqual(3);
+      if (size.width >= 1400) expect(r.rows).toBe(1);
+      expect(r.swatches).toBe(8);
+      expect(r.swatchRows).toBe(1);
+      expect(r.headTop).toBeGreaterThanOrEqual(r.rulerBottom);
+    });
+  }
+}
