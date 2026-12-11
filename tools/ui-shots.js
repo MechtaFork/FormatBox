@@ -68,7 +68,7 @@ for (const [name, sc] of Object.entries(SCREENS)) {
       await page.waitForSelector('body[data-ready="1"]');
       await sc.run(page);
       const file = path.join(out, `${name}-${theme}-${size.width}.png`);
-      await page.screenshot({ path: file, fullPage: size.width < 600 && name !== 'picker' && name !== 'home' });
+      await page.screenshot({ path: file, fullPage: (size.width < 600 || name === 'editor') && name !== 'picker' && name !== 'home' });
       if (errors.length) console.log(name, theme, size.width, 'ОШИБКИ:', errors.join(' | '));
       await page.close();
     }

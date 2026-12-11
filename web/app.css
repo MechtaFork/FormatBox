@@ -556,7 +556,8 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .ed-th .ed-tbtn { flex: none; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border-radius: 6px; border: 0; background: none; color: var(--text-dim); opacity: 0.55; cursor: pointer; }
 .ed-th .ed-tbtn:hover { opacity: 1; background: var(--glass-bg-soft); }
 .ed-th .ed-tbtn[aria-pressed="true"] { opacity: 1; color: var(--on-accent); background: var(--accent-grad); }
-.ed-tadd { display: flex; flex-wrap: wrap; gap: 4px; padding-top: 2px; }
+.ed-tadd { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding-top: 2px; }
+.ed-tadd .ed-tplus { text-align: left; }
 .ed-tplus { padding: 3px 7px; font-size: 11.5px; border-radius: 6px; }
 .ed-lane.locked { background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0 6px, transparent 6px 12px); }
 .ed-lane.locked .ed-clip { cursor: not-allowed; }
