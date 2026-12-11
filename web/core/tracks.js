@@ -2,7 +2,8 @@
 // сколько угодно дорожек «поверх» (картинка в картинке: своё место start, положение и размер в кадре), звука и
 // подписей. У каждой дорожки: заглушить, скрыть, замок, громкость. Звук клипа можно отделить на дорожку звука.
 // Как и timeline.js: каждая правка возвращает новый проект, старый не меняется (отмена и повтор).
-import { layout, clipLen, MIN_LEN, IMAGE_LEN, IMAGE_MAX, SPEEDS, newTrack } from './timeline.js';
+import { layout, clipLen, MIN_LEN, IMAGE_LEN, IMAGE_MAX, SPEEDS, newTrack, frameAt } from './timeline.js';
+import { cleanFx, curveFactor, srcAt, fx, FREEZE_LEN } from './clipfx.js';
 
 export const MAIN = 'main';
 export const TRACK_KINDS = ['main', 'overlay', 'audio', 'text'];
@@ -91,7 +92,7 @@ export function addOverlay(p, { src, name = '', kind = 'video', dur, hasAudio = 
   return { ...q, nextId: q.nextId + 1, overlay: [...q.overlay, item] };
 }
 
-export const overlayLen = (o) => (o.out - o.in) / o.speed;
+export const overlayLen = (o) => ((o.out - o.in) / o.speed) * curveFactor(o.curve);
 
 export function updateOverlay(p, id, patch) {
   const o = p.overlay.find((x) => x.id === id);
@@ -122,7 +123,7 @@ export function overlaysAt(p, t) {
   return p.overlay
     .filter((o) => order.includes(o.track) && t >= o.start && t < o.start + overlayLen(o))
     .sort((a, b) => order.indexOf(a.track) - order.indexOf(b.track))
-    .map((o) => ({ o, srcT: clamp(o.in + (t - o.start) * o.speed, o.in, o.out) }));
+    .map((o) => ({ o, srcT: srcAt(o, t - o.start) }));
 }
 
 // Прямоугольник предмета поверх в кадре W x H (исходник iw x ih вписывается в кадр, потом scale)
@@ -138,7 +139,8 @@ export function overlayRect(o, iw, ih, W, H) {
 export function detachAudio(p, items, id, { track: tid } = {}) {
   const list = items === 'video' ? p.video : p.overlay;
   const c = list?.find((x) => x.id === id);
-  if (!c || !c.hasAudio || c.audioOff || isLocked(p, items, id)) return p;
+  // реверс и кривая скорости у куска звука не повторяются - такой звук не отделяется (останется у клипа)
+  if (!c || !c.hasAudio || c.audioOff || fx(c).reverse || fx(c).curve || isLocked(p, items, id)) return p;
   let q = p;
   let t = tid ? trackOf(q, tid) : tracksOf(q, 'audio').find((x) => !x.locked);
   if (!t || t.kind !== 'audio' || t.locked) { q = addTrack(q, 'audio'); t = q.tracks[q.tracks.length - 1]; }
@@ -159,5 +161,67 @@ export function trackGain(p, items, id) {
 // ---------- выделение и замок ----------
 // Убрать из списка { track: 'video'|'overlay'|'audio'|'text', id } то, что на запертых дорожках
 export const unlocked = (p, sel) => sel.filter((s) => !isLocked(p, s.track, s.id));
+
+// ---------- этап 3: клип ----------
+const listOf = (items) => (items === 'video' ? 'video' : items);
+// Свойства клипа этапа 3 (реверс, кривая, поворот, отражение, кадрирование, место, размер, прозрачность, наложение,
+// хромакей) - для главной и «поверх»; у главной x/y/scale/opacity свои, у «поверх» они же правятся updateOverlay
+export function setFx(p, items, id, patch) {
+  if (!['video', 'overlay'].includes(items) || isLocked(p, items, id)) return p;
+  const list = p[listOf(items)];
+  const c = list.find((x) => x.id === id);
+  if (!c) return p;
+  const allowed = { ...patch };
+  if (c.kind !== 'video') { delete allowed.reverse; delete allowed.curve; }       // у фото и стоп-кадра времени нет
+  const n = { ...c, ...cleanFx(c, allowed) };
+  return { ...p, [listOf(items)]: list.map((x) => (x.id === id ? n : x)) };
+}
+
+// Повтор: копия сразу после (на главной - следующим клипом, на других дорожках - встык справа на той же дорожке)
+export function duplicate(p, items, id) {
+  if (isLocked(p, items, id)) return p;
+  const list = p[items];
+  const i = list?.findIndex((x) => x.id === id) ?? -1;
+  if (i < 0) return p;
+  const c = list[i];
+  const copy = { ...c, id: p.nextId };
+  if (items === 'video') {
+    copy.trans = null;
+    const video = [...list];
+    video.splice(i + 1, 0, copy);
+    return { ...p, nextId: p.nextId + 1, video };
+  }
+  const len = items === 'overlay' ? overlayLen(c) : items === 'audio' ? (c.out - c.in) / (c.speed || 1) : c.end - c.start;
+  copy.start = c.start + len;
+  if (items === 'text') copy.end = copy.start + len;
+  return { ...p, nextId: p.nextId + 1, [items]: [...list, copy] };
+}
+
+// Стоп-кадр под отметкой t на главной: клип режется, между половинками - кадр на len секунд (картинка из того же
+// файла, звука нет). Длина видео растёт ровно на len. Не под клипом видео - ничего.
+export function freezeAt(p, t, len = FREEZE_LEN) {
+  if (isLocked(p, 'video', 0) || trackOf(p, MAIN)?.locked) return p;
+  const l = layout(p);
+  const i = l.findIndex((x) => t >= x.start && t < x.end);
+  if (i < 0 || p.video[i].kind !== 'video') return p;
+  const c = p.video[i];
+  const f = frameAt(p, t);
+  const at = f && f.a.id === c.id ? f.aT : srcAt(c, t - l[i].start);
+  const d = Math.min(60, Math.max(MIN_LEN, len));
+  const frz = { id: p.nextId, src: c.src, name: c.name, kind: 'freeze', at: Math.round(at * 1000) / 1000, dur: IMAGE_MAX, in: 0, out: d, speed: 1, volume: 1, trans: null, hasAudio: false, ...pickGeom(c) };
+  const local = t - l[i].start;
+  let video = [...p.video];
+  let nextId = p.nextId + 1;
+  const cutSrc = srcAt({ ...c, reverse: false }, local);
+  if (local > MIN_LEN / 2 && l[i].len - local > MIN_LEN / 2 && !fx(c).curve && !fx(c).reverse) {
+    const left = { ...c, out: cutSrc };
+    const right = { ...c, id: nextId, in: cutSrc, trans: null };
+    nextId += 1;
+    video.splice(i, 1, left, frz, right);
+  } else video.splice(local <= MIN_LEN / 2 ? i : i + 1, 0, frz);
+  if (video[0].trans) video = [{ ...video[0], trans: null }, ...video.slice(1)];
+  return { ...p, nextId, video };
+}
+const pickGeom = (c) => { const f = fx(c); return { rot: f.rot, flipH: f.flipH, flipV: f.flipV, crop: f.crop, x: f.x, y: f.y, scale: f.scale, opacity: f.opacity }; };
 
 export { clipLen };

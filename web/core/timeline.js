@@ -8,6 +8,8 @@
 //   text    - подписи: дорожка track, start/end, размер, цвет, место, шрифт;
 //   tracks  - дорожки по порядку: main (одна), overlay, audio, text; у каждой muted, hidden, locked, volume.
 // Проект v1 (до 12.12: без tracks и overlay) открывается и переводится в v2 (loadProject).
+import { curveFactor, srcAt, cleanFx, DEFAULT_FX } from './clipfx.js';
+
 export const MIN_LEN = 0.1;            // короче клип не обрезать
 export const IMAGE_LEN = 3;            // картинка по умолчанию, с
 export const IMAGE_MAX = 600;          // картинку можно растянуть до 10 мин
@@ -43,7 +45,8 @@ function pickTrack(p, kind, tid) {
 const withId = (p, item) => ({ project: { ...p, nextId: p.nextId + 1 }, item: { ...item, id: p.nextId } });
 
 // ---------- длины и раскладка ----------
-export const clipLen = (c) => (c.out - c.in) / c.speed;
+// Длина на шкале: обрезка / скорость, кривая скорости удлиняет или укорачивает (core/clipfx.js)
+export const clipLen = (c) => ((c.out - c.in) / c.speed) * curveFactor(c.curve);
 
 // Перекрытие перехода В клип i: не длиннее половины каждого из соседей
 export function overlapAt(video, i) {
@@ -86,7 +89,7 @@ export function frameAt(p, t) {
   if (!l.length || t < 0 || t > l[l.length - 1].end) return null;
   let i = l.findIndex((x) => t < x.end);
   if (i < 0) i = l.length - 1;
-  const src = (k, tt) => { const c = p.video[k]; return clamp(c.in + (tt - l[k].start) * c.speed, c.in, c.out); };
+  const src = (k, tt) => srcAt(p.video[k], tt - l[k].start);
   const next = l[i + 1];
   if (next && next.overlap > 0 && t >= next.start) {
     return { a: p.video[i], aT: src(i, t), b: p.video[i + 1], bT: src(i + 1, t), mix: (t - next.start) / next.overlap, type: p.video[i + 1].trans.type };
@@ -330,6 +333,8 @@ export function loadProject(json) {
     p = setClipVolume(p, id, c.volume ?? 1);
     if (c.trans) p = setTransition(p, id, c.trans.type, c.trans.dur);
     if (c.audioOff) p = { ...p, video: p.video.map((v) => (v.id === id ? { ...v, audioOff: true } : v)) };
+    p = { ...p, video: p.video.map((v) => (v.id === id ? { ...v, ...fxOf(c) } : v)) };
+    if (c.kind === 'freeze') p = { ...p, video: p.video.map((v) => (v.id === id ? { ...v, kind: 'freeze', at: Math.max(0, num(c.at, 0)), hasAudio: false } : v)) };
   }
   for (const a of d.audio) {
     p = addAudio(p, { src: null, name: String(a.name || ''), dur: a.dur, start: a.start, track: tr(a, 'audio') });
@@ -365,9 +370,20 @@ function loadOverlay(p, o, tid) {
     id: q.nextId, track, src: null, name: String(o.name || ''), kind: image ? 'image' : 'video', dur, in: a, out: clamp(num(o.out, dur), a + MIN_LEN, dur),
     speed: clamp(num(o.speed, 1), SPEEDS[0], SPEEDS[1]), volume: clamp(num(o.volume, 1), 0, 2), start: Math.max(0, num(o.start, 0)),
     x: clamp(num(o.x, 0.5), 0, 1), y: clamp(num(o.y, 0.5), 0, 1), scale: clamp(num(o.scale, 0.5), 0.05, 4), opacity: clamp(num(o.opacity, 1), 0, 1),
-    hasAudio: !image && Boolean(o.hasAudio), ...(o.audioOff ? { audioOff: true } : {}),
+    hasAudio: !image && Boolean(o.hasAudio), ...(o.audioOff ? { audioOff: true } : {}), ...fxOf(o, true),
   };
   return { ...q, nextId: q.nextId + 1, overlay: [...q.overlay, item] };
+}
+
+// Поля клипа этапа 3 из файла - через те же границы; только то, что отличается от умолчаний
+function fxOf(c, overlay = false) {
+  const f = cleanFx({}, c);
+  const out = {};
+  for (const k of Object.keys(DEFAULT_FX)) {
+    if (overlay && ['x', 'y', 'scale', 'opacity'].includes(k)) continue;     // у «поверх» - свои поля выше
+    if (JSON.stringify(f[k]) !== JSON.stringify(DEFAULT_FX[k])) out[k] = f[k];
+  }
+  return out;
 }
 
 // Клипы без файла (после открытия проекта): им надо подставить файл с тем же именем

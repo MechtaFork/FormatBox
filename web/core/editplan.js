@@ -1,6 +1,42 @@
 // Видеоредактор: проект -> аргументы ffmpeg (одна команда с filter_complex). Без окна и без ffmpeg:
 // законы проверяют сам план, окно (браузер - ffmpeg.wasm, ПК - ffmpeg) только запускает его.
 import { layout, clipLen, duration, ASPECTS } from './timeline.js';
+import { fx, isPlainFx, speedSegments, geomFilters, keyColor, curveFactor } from './clipfx.js';
+
+// Видео клипа до места в кадре: обрезка, скорость или кривая (куски склеиваются), реверс, стоп-кадр, кадрирование
+// и поворот. Пишет сегменты в graph, возвращает метку потока.
+function videoChain(graph, c, i, len, fps, tag) {
+  const geo = geomFilters(c);
+  const tail = geo.length ? `,${geo.join(',')}` : '';
+  if (c.kind === 'image') { graph.push(`[${i}:v]trim=duration=${r3(len)},setpts=PTS-STARTPTS${tail}[${tag}]`); return tag; }
+  if (c.kind === 'freeze') {
+    const at = c.at ?? 0;
+    graph.push(`[${i}:v]trim=start=${r3(at)}:end=${r3(at + 0.25)},setpts=PTS-STARTPTS,fps=${fps},loop=loop=${Math.ceil(len * fps) + 2}:size=1:start=0,trim=duration=${r3(len)},setpts=PTS-STARTPTS${tail}[${tag}]`);
+    return tag;
+  }
+  const segs = speedSegments(c);
+  const rev = fx(c).reverse ? ',reverse' : '';
+  if (segs.length === 1) {
+    graph.push(`[${i}:v]trim=start=${r3(c.in)}:end=${r3(c.out)},setpts=(PTS-STARTPTS)/${r3(c.speed)}${rev}${tail}[${tag}]`);
+    return tag;
+  }
+  graph.push(`[${i}:v]split=${segs.length}${segs.map((_, j) => `[${tag}s${j}]`).join('')}`);
+  segs.forEach((g, j) => graph.push(`[${tag}s${j}]trim=start=${r3(g.from)}:end=${r3(g.to)},setpts=(PTS-STARTPTS)/${r3(g.speed)}[${tag}c${j}]`));
+  graph.push(`${segs.map((_, j) => `[${tag}c${j}]`).join('')}concat=n=${segs.length}:v=1:a=0${rev}${tail}[${tag}]`);
+  return tag;
+}
+
+// Звук клипа: те же куски, что у видео (atempo на каждый), реверс; громкость gain
+function audioChain(graph, c, i, gain, tag) {
+  const segs = speedSegments(c);
+  const rev = fx(c).reverse ? ',areverse' : '';
+  const piece = (g) => [`atrim=start=${r3(g.from)}:end=${r3(g.to)}`, 'asetpts=PTS-STARTPTS', ...atempoChain(g.speed)].join(',');
+  if (segs.length === 1) { graph.push(`[${i}:a]${piece(segs[0])}${rev},volume=${r3(gain)},${AFMT}[${tag}]`); return; }
+  graph.push(`[${i}:a]asplit=${segs.length}${segs.map((_, j) => `[${tag}s${j}]`).join('')}`);
+  segs.forEach((g, j) => graph.push(`[${tag}s${j}]${piece(g)}[${tag}c${j}]`));
+  graph.push(`${segs.map((_, j) => `[${tag}c${j}]`).join('')}concat=n=${segs.length}:v=0:a=1${rev},volume=${r3(gain)},${AFMT}[${tag}]`);
+}
+const BLEND_FF = { multiply: ['multiply', 'white'], darken: ['darken', 'white'], screen: ['screen', 'black'], lighten: ['lighten', 'black'], add: ['addition', 'black'], overlay: ['overlay', 'gray'] };
 
 // v2: свойства дорожки предмета (у проекта v1 дорожек нет - всё слышно и видно)
 const trackProps = (p, tid) => (p.tracks && p.tracks.find((t) => t.id === tid)) || { muted: false, hidden: false, volume: 1 };
@@ -40,10 +76,17 @@ export function exportPlan(p, files, { fps = 30, crf = 23, output = 'out.mp4' } 
     if (c.kind === 'image') args.push('-loop', '1', '-t', r3(len), '-i', files.video[k]);
     else args.push('-i', files.video[k]);
     const i = n++;
-    if (c.kind === 'image') graph.push(`[${i}:v]${fit},trim=duration=${r3(len)},setpts=PTS-STARTPTS[v${k}]`);
-    else graph.push(`[${i}:v]trim=start=${r3(c.in)}:end=${r3(c.out)},setpts=(PTS-STARTPTS)/${r3(c.speed)},${fit}[v${k}]`);
-    if (c.hasAudio && c.kind !== 'image' && !c.audioOff && mainGain > 0) {
-      graph.push(`[${i}:a]atrim=start=${r3(c.in)}:end=${r3(c.out)},asetpts=PTS-STARTPTS,${[...atempoChain(c.speed), `volume=${r3((c.volume ?? 1) * mainGain)}`].join(',')},${AFMT}[a${k}]`);
+    const src = videoChain(graph, c, i, len, fps, `vs${k}`);
+    const f = fx(c);
+    if (isPlainFx(c) && f.opacity === 1) graph.push(`[${src}]${fit}[v${k}]`);
+    else {
+      // место, размер и прозрачность в кадре: на чёрный холст той же длины
+      graph.push(`[${src}]fps=${fps},scale=${Math.max(2, Math.round(w * f.scale))}:${Math.max(2, Math.round(h * f.scale))}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,format=yuva420p,colorchannelmixer=aa=${r3(f.opacity)}[vf${k}]`);
+      graph.push(`color=c=black:s=${w}x${h}:r=${fps}:d=${r3(len)}[vb${k}]`);
+      graph.push(`[vb${k}][vf${k}]overlay=x=${r3(f.x * w)}-w/2:y=${r3(f.y * h)}-h/2:eof_action=pass,format=yuv420p,setsar=1[v${k}]`);
+    }
+    if (c.hasAudio && c.kind === 'video' && !c.audioOff && mainGain > 0) {
+      audioChain(graph, c, i, (c.volume ?? 1) * mainGain, `a${k}`);
     } else {
       graph.push(`anullsrc=r=44100:cl=stereo,atrim=duration=${r3(len)},${AFMT}[a${k}]`);
     }
@@ -85,23 +128,33 @@ export function exportPlan(p, files, { fps = 30, crf = 23, output = 'out.mp4' } 
   const ovs = (p.overlay || []).map((o, k) => ({ o, k })).sort((x, y) => order.indexOf(x.o.track) - order.indexOf(y.o.track));
   for (const { o, k } of ovs) {
     const tp = trackProps(p, o.track);
-    const len = (o.out - o.in) / o.speed;
+    const len = ((o.out - o.in) / o.speed) * curveFactor(o.curve);
     if (o.kind === 'image') args.push('-loop', '1', '-t', r3(len), '-i', files.overlay[k]);
     else args.push('-i', files.overlay[k]);
     const i = n++;
     if (!tp.hidden) {
       const bw = Math.max(2, Math.round(w * o.scale)), bh = Math.max(2, Math.round(h * o.scale));
-      const src = o.kind === 'image' ? `trim=duration=${r3(len)},setpts=PTS-STARTPTS` : `trim=start=${r3(o.in)}:end=${r3(o.out)},setpts=(PTS-STARTPTS)/${r3(o.speed)}`;
-      graph.push(`[${i}:v]${src},fps=${fps},scale=${bw}:${bh}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,format=yuva420p,colorchannelmixer=aa=${r3(o.opacity)},setpts=PTS+${r3(o.start)}/TB[o${k}]`);
-      graph.push(`[${v}][o${k}]overlay=x=${r3(o.x * w)}-w/2:y=${r3(o.y * h)}-h/2:eof_action=pass:enable='between(t,${r3(o.start)},${r3(o.start + len)})'[vo${k}]`);
+      const src = videoChain(graph, o, i, len, fps, `os${k}`);
+      const f = fx(o);
+      const key = f.key ? `,chromakey=${keyColor(f.key)}:${r3(f.key.sim)}:${r3(f.key.soft)}` : '';
+      const mode = BLEND_FF[f.blend];
+      // режим наложения: слой во весь кадр нейтрального цвета (на нём режим ничего не меняет), сверху - предмет
+      graph.push(`[${src}]fps=${fps},scale=${bw}:${bh}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,format=yuva420p${key},colorchannelmixer=aa=${r3(mode ? 1 : o.opacity)},setpts=PTS+${r3(o.start)}/TB[o${k}]`);
+      const at = `x=${r3(o.x * w)}-w/2:y=${r3(o.y * h)}-h/2:eof_action=pass:enable='between(t,${r3(o.start)},${r3(o.start + len)})'`;
+      if (!mode) graph.push(`[${v}][o${k}]overlay=${at}[vo${k}]`);
+      else {
+        graph.push(`color=c=${mode[1]}:s=${w}x${h}:r=${fps}:d=${r3(total)},format=yuva420p[on${k}]`);
+        graph.push(`[on${k}][o${k}]overlay=${at},format=gbrp[ol${k}]`);
+        graph.push(`[${v}]format=gbrp[ob${k}]`);
+        graph.push(`[ob${k}][ol${k}]blend=all_mode=${mode[0]}:all_opacity=${r3(o.opacity)},format=yuv420p[vo${k}]`);
+      }
       v = `vo${k}`;
     }
     const g = tp.muted ? 0 : tp.volume * o.volume;
-    if (o.hasAudio && o.kind !== 'image' && !o.audioOff && g > 0) {
+    if (o.hasAudio && o.kind === 'video' && !o.audioOff && g > 0) {
       const ms = Math.round(o.start * 1000);
-      const chain = [`atrim=start=${r3(o.in)}:end=${r3(o.out)}`, 'asetpts=PTS-STARTPTS', ...atempoChain(o.speed), `volume=${r3(g)}`];
-      if (ms > 0) chain.push(`adelay=${ms}|${ms}`);
-      graph.push(`[${i}:a]${chain.join(',')},${AFMT}[oa${k}]`);
+      audioChain(graph, o, i, g, `oq${k}`);
+      graph.push(`[oq${k}]${ms > 0 ? `adelay=${ms}|${ms}` : 'anull'}[oa${k}]`);
       mix.push(`oa${k}`);
     }
   }
