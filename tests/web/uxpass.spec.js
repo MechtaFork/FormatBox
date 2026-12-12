@@ -22,6 +22,9 @@ test('Esc закрывает окно стикеров и окно настро�
   for (const [btn, box] of [['#edAddSticker', '#edStickers'], ['#edExportOpts', '#edExportBox']]) {
     await page.click(btn);
     await expect(page.locator(box)).toBeVisible();
+    // фокус внутри окна (как после Tab): иначе он и так остаётся на кнопке после щелчка, и закон не видит возврата
+    await page.locator(`${box} button, ${box} input, ${box} select, ${box} [tabindex]`).first().focus();
+    expect(await E(page, (b) => document.querySelector(b).contains(document.activeElement), box)).toBe(true);
     await page.keyboard.press('Escape');
     await expect(page.locator(box)).toBeHidden();
     await expect(page.locator(btn)).toBeFocused();
