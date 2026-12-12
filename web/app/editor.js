@@ -1196,7 +1196,9 @@ export function createEditor(root, { app, t, toast }) {
     b('ed.flipH', () => set({ flipH: !f.flipH }), f.flipH);
     b('ed.flipV', () => set({ flipV: !f.flipV }), f.flipV);
     if (it.kind === 'video') b('ed.reverse', () => set({ reverse: !f.reverse }), f.reverse);
+    if (it.kind === 'video') { const st = b('ed.stab', () => set({ stab: !f.stab }), f.stab); st.id = 'edStab'; st.title = t('ed.stabTip'); }
     box.append(row);
+    if (it.kind === 'video' && f.stab) { const n = document.createElement('p'); n.className = 'dim'; n.id = 'edStabNote'; n.textContent = t('ed.stabNote'); box.append(n); }
     if (it.kind === 'video') box.append(field('ed.curve', selIn(f.curve || '', [['', 'ed.curve.none'], ...Object.keys(F.CURVES).map((k) => [k, `ed.curve.${k}`])], (v) => set({ curve: v || null }))));
     if (items === 'video') placeFields(box, 'video', it);
     for (const side of ['l', 't', 'r', 'b']) box.append(field(`ed.crop.${side}`, numIn(f.crop[side] * 100, 1, (v) => set({ crop: { [side]: v / 100 } }), { max: F.CROP_MAX * 100 })));

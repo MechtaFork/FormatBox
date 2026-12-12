@@ -60,3 +60,33 @@ test('ПК-экспорт: 720p WEBM и MP4 с подписью, стикеро�
     fs.rmSync(own, { recursive: true, force: true });
   }
 });
+
+// дрожание кадра: среднее различие соседних кадров (серый 96x54), без первых 10
+function shake(bin, file) {
+  const raw = spawnSync(bin, ['-hide_banner', '-i', file, '-vf', 'scale=96:54,format=gray', '-f', 'rawvideo', '-'], { maxBuffer: 1 << 26 }).stdout;
+  const fsz = 96 * 54, n = Math.floor(raw.length / fsz);
+  let sum = 0;
+  for (let k = 10; k < n; k++) { let d = 0; for (let i = 0; i < fsz; i++) d += Math.abs(raw[k * fsz + i] - raw[(k - 1) * fsz + i]); sum += d / fsz; }
+  return sum / (n - 10);
+}
+test('ПК, стабилизация: два прохода vidstab - дрожащий клип дрожит в разы меньше (< 40 %); файл движения во временной папке не остаётся', { skip: ff ? false : 'ffmpeg not installed', timeout: 300000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-stab-'));
+  try {
+    const src = path.join(dir, 'shaky.mp4');
+    const mk = spawnSync(ff.bin, ['-hide_banner', '-y', '-f', 'lavfi', '-i', 'testsrc=s=1360x800:r=25:d=10', '-vf', "crop=1280:720:'40+12*sin(n*1.7)':'40+12*cos(n*2.3)',format=yuv420p", '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '18', src], { encoding: 'utf8' });
+    assert.equal(mk.status, 0, mk.stderr.slice(-300));
+    const run = async (stab) => {
+      let p = T.newProject('16:9');
+      p = T.addClip(p, { src: 'v0', name: 'shaky.mp4', dur: 10, hasAudio: false });
+      if (stab) p = K.setFx(p, 'video', p.video[0].id, { stab: true });
+      const ps = [];
+      const r = await editExport(ff.bin, { project: T.saveProject(p), sources: { video: [src], overlay: [], audio: [], bg: null }, texts: [], opts: { format: 'mp4', res: 720, fps: 25 }, out: { dir: null, source: src } }, { progress: (v) => ps.push(v) });
+      for (let i = 1; i < ps.length; i++) assert.ok(ps[i] >= ps[i - 1] - 1e-9, `ход не пятится: ${ps[i - 1]} -> ${ps[i]}`);
+      if (stab) assert.ok(ps.at(-1) > 0.99, 'ход доходит до конца');
+      return shake(ff.bin, r.path);
+    };
+    const a = await run(false), b = await run(true);
+    assert.ok(b < a * 0.4, `дрожание ${b.toFixed(2)} против ${a.toFixed(2)}`);
+    assert.ok(!fs.readdirSync(os.tmpdir()).some((f) => f.startsWith('fb-edit-') && fs.existsSync(path.join(os.tmpdir(), f, 'stab-1.trf'))));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

@@ -8,6 +8,7 @@ import { runFfmpeg, probe } from './ffmpeg.js';
 import { saveResult } from './files.js';
 import { loadProject } from '../../web/core/timeline.js';
 import { exportPlan } from '../../web/core/editplan.js';
+import { usesVidstab } from '../../web/core/clipfx.js';
 import { lutFiles } from '../../web/core/color.js';
 import { cleanOpts, extOf } from '../../web/core/exportopts.js';
 
@@ -54,8 +55,17 @@ export async function renderEdit(bin, { project: p0, sources: given, texts = [],
     return name;
   });
   for (const f of lutFiles(p)) { if (!SAFE.test(f.name)) throw new Error('bad-project'); fs.writeFileSync(path.join(tmp, f.name), f.text); }
+  // стабилизация: первый проход vidstabdetect по куску исходника каждого такого клипа (файл движения - в tmp)
+  const stab = {};
+  const need = p.video.map((c, k) => [c, k]).filter(([c]) => usesVidstab(c));
+  const share = need.length ? 0.3 : 0;
+  for (const [j, [c, k]] of need.entries()) {
+    const trf = `stab-${c.id}.trf`;
+    await runFfmpeg(bin, ['-hide_banner', '-y', '-stats_period', '0.2', '-ss', String(c.in), '-to', String(c.out), '-i', sources.video[k], '-vf', `vidstabdetect=result=${trf}:shakiness=8`, '-an', '-f', 'null', '-'], { signal, duration: c.out - c.in, onProgress: (v) => progress?.(((j + v) / need.length) * share), cwd: tmp });
+    stab[c.id] = trf;
+  }
   const output = `out.${ext}`;
-  const plan = exportPlan(p, { video: sources.video, overlay: sources.overlay, audio: sources.audio, text: textNames, bg: sources.bg || null }, { output, ...o });
-  await runFfmpeg(bin, plan.args, { signal, duration: plan.duration, onProgress: progress, cwd: tmp });
+  const plan = exportPlan(p, { video: sources.video, overlay: sources.overlay, audio: sources.audio, text: textNames, bg: sources.bg || null }, { output, ...o, stab });
+  await runFfmpeg(bin, plan.args, { signal, duration: plan.duration, onProgress: share ? (v) => progress?.(share + v * (1 - share)) : progress, cwd: tmp });
   return { file: path.join(tmp, output), ext, width: plan.width, height: plan.height, duration: plan.duration };
 }

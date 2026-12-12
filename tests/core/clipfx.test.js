@@ -257,3 +257,16 @@ test('разрез клипа: каждый момент шкалы показы
     }
   }
 });
+
+test('стабилизация: флаг да/нет; первым фильтром только у видео; с файлом движения - vidstab, без него или у клипа «назад» - deshake', () => {
+  assert.equal(F.cleanFx({}, { stab: 'да' }).stab, true);
+  assert.equal(F.cleanFx({ stab: true }, { stab: 0 }).stab, false);
+  assert.equal(F.fx({}).stab, false);
+  assert.deepEqual(F.geomFilters({ kind: 'video', stab: true, flipH: true }), ['deshake=rx=32:ry=32:edge=3', 'hflip']);
+  assert.deepEqual(F.geomFilters({ kind: 'video', stab: true }, 'stab-1.trf'), ['vidstabtransform=input=stab-1.trf:smoothing=30:optzoom=1']);
+  assert.deepEqual(F.geomFilters({ kind: 'video', stab: true, reverse: true }, 'stab-1.trf'), ['deshake=rx=32:ry=32:edge=3']);
+  assert.deepEqual(F.geomFilters({ kind: 'image', stab: true }, 'x.trf'), []);
+  assert.deepEqual(F.geomFilters({ kind: 'video' }, 'x.trf'), []);
+  assert.equal(F.usesVidstab({ kind: 'video', stab: true }), true);
+  assert.equal(F.usesVidstab({ kind: 'video', stab: true, reverse: true }), false);
+});

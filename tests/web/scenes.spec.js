@@ -26,3 +26,19 @@ test('«Разрезать по сценам»: 3 плана -> 3 клипа с 
   await page.waitForFunction(() => window.formatboxApp.editor.project.video.length === 1);
   expect(errors).toEqual([]);
 });
+
+test('«Стабилизация»: кнопка клипа включает и выключает, пока включена - пояснение, что видно в готовом видео', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await openApp(page, { query: 'view=editor' });
+  await page.setInputFiles('#edFile', [fixture('clip.mp4')]);
+  await page.waitForFunction(() => window.formatboxApp.editor.project.video.length === 1);
+  await E(page, () => { const e = window.formatboxApp.editor; e.select('video', e.project.video[0].id); });
+  await expect(page.locator('#edStab')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#edStabNote')).toHaveCount(0);
+  await page.click('#edStab');
+  expect(await E(page, () => window.formatboxApp.editor.project.video[0].stab)).toBe(true);
+  await expect(page.locator('#edStab')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#edStabNote')).toContainText('в готовом видео');
+  await page.click('#edStab');
+  expect(await E(page, () => window.formatboxApp.editor.project.video[0].stab)).toBe(false);
+});

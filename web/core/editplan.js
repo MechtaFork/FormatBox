@@ -37,8 +37,8 @@ const volFilter = (gain, expr) => (expr ? `volume=volume='${r3(gain)}*(${expr})'
 
 // Видео клипа до места в кадре: обрезка, скорость или кривая (куски склеиваются), реверс, стоп-кадр, кадрирование
 // и поворот. Пишет сегменты в graph, возвращает метку потока.
-function videoChain(graph, c, i, len, fps, tag) {
-  const geo = geomFilters(c);
+function videoChain(graph, c, i, len, fps, tag, trf = null) {
+  const geo = geomFilters(c, trf);
   const tail = geo.length ? `,${geo.join(',')}` : '';
   if (c.kind === 'image') { graph.push(`[${i}:v]trim=duration=${r3(len)},setpts=PTS-STARTPTS${tail}[${tag}]`); return tag; }
   if (c.kind === 'freeze') {
@@ -92,7 +92,7 @@ export function atempoChain(speed) {
 // files: { video: [имя на клип], overlay: [имя на предмет поверх], audio: [имя на кусок звука], text: [PNG во весь кадр
 // на подпись] }. Дорожки: заглушённая - без звука, скрытая - без картинки (главная - чёрный кадр той же длины),
 // громкость дорожки множится на громкость предмета; у клипа с отделённым звуком (audioOff) свой звук - тишина.
-export function exportPlan(p, files, { fps: fps0 = 30, crf, output = 'out.mp4', format, res, quality } = {}) {
+export function exportPlan(p, files, { fps: fps0 = 30, crf, output = 'out.mp4', format, res, quality, stab = null } = {}) {
   // этап 10: формат, разрешение, качество; у GIF частота с потолком (core/exportopts.js)
   const opts = cleanOpts({ format, res, quality, fps: fps0 });
   const fps = opts.format === 'gif' ? Math.min(fps0, GIF_FPS) : fps0;
@@ -114,7 +114,7 @@ export function exportPlan(p, files, { fps: fps0 = 30, crf, output = 'out.mp4', 
     if (c.kind === 'image') args.push('-loop', '1', '-t', r3(len), '-i', files.video[k]);
     else args.push('-i', files.video[k]);
     const i = n++;
-    let src = videoChain(graph, c, i, len, fps, `vs${k}`);
+    let src = videoChain(graph, c, i, len, fps, `vs${k}`, stab?.[c.id] || null);
     // этап 9: фон под клипом (где клип не закрывает кадр) - кадр w x h длиной клипа; чёрный - как раньше.
     // Размытый фон - из клипа до цвета (так же рисует просмотр)
     let back = null;

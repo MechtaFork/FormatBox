@@ -19,13 +19,14 @@ export const CURVES = {
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const num = (v, d) => (Number.isFinite(+v) ? +v : d);
 
-export const DEFAULT_FX = { reverse: false, curve: null, rot: 0, flipH: false, flipV: false, crop: { l: 0, t: 0, r: 0, b: 0 }, x: 0.5, y: 0.5, scale: 1, angle: 0, opacity: 1, blend: 'normal', key: null };
+export const DEFAULT_FX = { reverse: false, stab: false, curve: null, rot: 0, flipH: false, flipV: false, crop: { l: 0, t: 0, r: 0, b: 0 }, x: 0.5, y: 0.5, scale: 1, angle: 0, opacity: 1, blend: 'normal', key: null };
 
 // Границы для любых входных данных (правка из окна или файл проекта)
 export function cleanFx(c, patch = {}) {
   const f = { ...DEFAULT_FX, ...pickFx(c) };
   const n = { ...f };
   if ('reverse' in patch) n.reverse = Boolean(patch.reverse);
+  if ('stab' in patch) n.stab = Boolean(patch.stab);
   if ('curve' in patch) n.curve = CURVES[patch.curve] ? patch.curve : null;
   if ('rot' in patch) { const r = ((Math.round(num(patch.rot, 0) / 90) * 90) % 360 + 360) % 360; n.rot = r; }
   if ('flipH' in patch) n.flipH = Boolean(patch.flipH);
@@ -96,9 +97,17 @@ export function frameRect(c, iw, ih, W, H) {
 // ---------- ffmpeg ----------
 const r3 = (v) => String(Math.round(v * 1000) / 1000);
 // Кадрирование, отражения, поворот - цепочка фильтров видео (пусто, если ничего нет)
-export function geomFilters(c) {
+// trf - файл движения vidstabdetect (ПК, первый проход): тогда стабилизация vidstab (дрожание -80 %), иначе deshake
+// (браузер, клип «назад» - кадры в другом порядке): -25 %
+export function stabFilter(trf) {
+  return trf ? `vidstabtransform=input=${trf}:smoothing=30:optzoom=1` : 'deshake=rx=32:ry=32:edge=3';
+}
+export const usesVidstab = (c) => c.kind === 'video' && fx(c).stab && !fx(c).reverse;
+export function geomFilters(c, trf = null) {
   const f = fx(c);
   const out = [];
+  // стабилизация (п. 12): первой в цепочке, только видео; края - зеркалом / лёгким увеличением, не чёрные
+  if (f.stab && c.kind === 'video') out.push(stabFilter(usesVidstab(c) ? trf : null));
   const { l, t, r, b } = f.crop;
   if (l || t || r || b) out.push(`crop=iw*${r3(1 - l - r)}:ih*${r3(1 - t - b)}:iw*${r3(l)}:ih*${r3(t)}`);
   if (f.flipH) out.push('hflip');
