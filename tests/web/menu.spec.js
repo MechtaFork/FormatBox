@@ -240,19 +240,19 @@ test('справка называет каждое поле панели нас�
 
 // Алексей 15.11: системные стрелки прилипают к тексту и к краю - у списков своя галочка с воздухом, у чисел без счётчика;
 // 12.12: «стрелочки слишком близко, надо чуть левее, везде об этом прошу» - галочка не ближе 20 px к правому краю
-test('стрелки с воздухом: галочка списков >= 20 px от края и >= 10 px от текста, у полей чисел нет счётчика', async ({ page }) => {
+test('стрелки с воздухом: галочка списков в 13-15 px от края (П-696) и >= 8 px от текста, у полей чисел нет счётчика', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await openApp(page, { menu: true, query: 'manual=1' });
   // с 18.11 системных списков на виду нет: у каждого своя кнопка (.dd-btn, .fmt-btn) - меряем её галочку
   const measure = () => page.evaluate(() => [...document.querySelectorAll('select')].filter((s) => s.getClientRects().length && !s.classList.contains('sr-only')).map((s) => ({ id: s.id, system: true }))
-    .concat([...document.querySelectorAll('.dd-btn, .fmt-btn')].filter((b) => b.getClientRects().length).map((b) => {
+    .concat([...document.querySelectorAll('.dd-btn, .fmt-btn, .theme-btn')].filter((b) => b.getClientRects().length).map((b) => {
       const r = b.getBoundingClientRect();
       const ch = b.querySelector('.chev').getBoundingClientRect();
       const v = b.querySelector('.v').getBoundingClientRect();
       const id = b.parentElement.querySelector('select')?.id || b.id || b.className;
       return { id, system: false, right: r.right - ch.right - parseFloat(getComputedStyle(b).borderRightWidth), gap: ch.left - v.right };
     })));
-  const ok = (list) => { for (const a of list) { expect(a.system, a.id).toBe(false); expect(a.right, a.id).toBeGreaterThanOrEqual(20); expect(a.gap, a.id).toBeGreaterThanOrEqual(10); } };
+  const ok = (list) => { for (const a of list) { expect(a.system, a.id).toBe(false); expect(a.right, a.id).toBeGreaterThanOrEqual(13); expect(a.right, a.id).toBeLessThanOrEqual(15); expect(a.gap, a.id).toBeGreaterThanOrEqual(8); } };
   const menu = await measure();
   expect(menu.map((a) => a.id)).toContain('menuTheme');
   ok(menu);
@@ -275,11 +275,12 @@ for (const theme of ['brand-dark', 'cotton']) {
     const card = await page.locator('#menu .menu-card').boundingBox();
     expect(card.x).toBeGreaterThanOrEqual(0);
     expect(card.x + card.width).toBeLessThanOrEqual(360);
-    // главный выбор длиннее экрана телефона - листается; зона файлов и «Выбрать файлы» видны сразу
-    for (const sel of ['#menuDrop', '#menuAdd']) {
-      const b = await page.locator(sel).boundingBox();
-      expect(b.y + b.height, sel).toBeLessThanOrEqual(640);
+    // П-705: главное меню - четыре режима, на телефоне они видны сразу все (зона файлов ниже, листается)
+    for (const b of await page.locator('#menu .mode').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()))) {
+      expect(b.bottom).toBeLessThanOrEqual(640);
     }
+    await page.locator('#menuAdd').scrollIntoViewIfNeeded();
+    await expect(page.locator('#menuAdd')).toBeInViewport();
     // кнопки не налезают друг на друга и на края карточки
     const boxes = await page.locator('#menu .mode, #menu .menu-prefs .dd-btn, #menu .seg, #menuHelp, #menuAdd, #menu .convert-line .fmt-btn').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()));
     for (let i = 0; i < boxes.length; i++) {
@@ -306,7 +307,9 @@ for (const theme of ['brand-dark', 'cotton']) {
 
 // Главная 18.11: у «Стекла» за меню цветные пятна, светлая была плоской серой. Фон за меню (вне карточки +40 px и выше
 // ленты) в обеих темах заметно цветной: разброс цвета ΔE (CIE76) от среднего > 4. Плоский серый даёт < 1.
-for (const theme of ['brand-dark', 'cotton']) {
+// П-705: темы одни на все программы (Paint - источник); цветные пятна есть у тем с градиентным --app-bg,
+// «Хлопок», OLED, Мак и 95-й ровные по задумке - их не проверяем
+for (const theme of ['brand-dark', 'sunset']) {
   test(`фон стартового экрана с характером: ${theme}, 1920x1080 - цветные пятна, не плоский`, async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await openApp(page, { menu: true, theme, query: 'manual=1' });

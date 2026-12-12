@@ -9,7 +9,7 @@ const RU = [
     'Есть две версии: в браузере (страница) и программа для ПК. Программа умеет больше: настоящий ffmpeg для больших видео, LibreOffice для документов, сохранение рядом с исходным файлом.',
   ] },
   { id: 'start', title: 'Как начать', text: [
-    'На главном экране три дороги: «Конвертер» (файлы в другой формат), «Видеоредактор» (склеить и смонтировать видео) и «Инструменты» (особые превращения карточками). Вверху окна те же три вкладки, логотип FormatBox возвращает на главный экран, очередь при этом сохраняется.',
+    'На главном экране четыре равных режима - отдельные программы внутри FormatBox: «Конвертер» (файлы в другой формат), «Видеоредактор» (монтаж на дорожках), «Фоторедактор» (обработка фото) и «Инструменты» (особые превращения карточками). Файл, брошенный на карточку режима, сразу открывается в нём. У каждого режима своя шапка: значок, название и что он умеет; справа - значки перехода в другой режим. Логотип FormatBox возвращает на главный экран, очередь и проект не теряются.',
     { list: [
       'Перетащите файлы в большую зону «Перетащите файлы сюда» или нажмите «Выбрать файлы». Можно сразу несколько. Потом - «Добавить ещё».',
       'Строка «Конвертировать [любой файл] в [формат]»: нажмите кнопку формата - откроется сетка форматов по видам с поиском (можно писать «jpeg», «музыка», «3d»). Выбранный формат получат все новые файлы, которым он подходит. «Часто нужно» - готовые пары вроде MP4 → MP3 или HEIC → JPG: щелчок ставит пару и открывает выбор файлов.',
@@ -31,11 +31,12 @@ const RU = [
     ] },
   ] },
   { id: 'editor', title: 'Видеоредактор', text: [
+    'Пустой проект начинается с формата кадра: «YouTube, экран» (16:9), «TikTok, Reels, Shorts» (9:16), «Квадрат» (1:1), «Пост в ленту» (4:5) - карточка ставит «Кадр»; рядом «Добавить видео и фото», «Открыть проект» и недавние проекты.',
     'Небольшой монтажный стол: склеить несколько видео и фото, обрезать, наложить музыку и подписи, поставить переходы и получить один MP4.',
     { list: [
       '«+ Видео и фото» - клипы встают на дорожку «Видео» друг за другом. Фото по умолчанию идёт 3 секунды. Можно перетащить файлы прямо в редактор.',
       'Порядок клипов - перетаскиванием клипа по дорожке. Края клипа тянутся мышью - так обрезается начало и конец. Точные числа - в «Свойствах» справа: «Начало, с», «Конец, с», у фото - «Длина, с».',
-      'На клипе видео - полоса кадров, под ней волна его звука; у музыки - своя волна (высота - громкость). Масштаб - кнопками − и + или Ctrl+колёсико.',
+      'На клипе видео - полоса кадров, под ней волна его звука; у музыки - своя волна (высота - громкость). Масштаб - кнопками − и + или Ctrl+колёсико. Под дорожками - полоса прокрутки: тяните ползунок, чтобы листать, края ползунка - крупнее или мельче, щелчок по полосе - перейти туда.',
       '«Магнит (N)» (кнопка с подковой): клип, край или подпись, отпущенные ближе 8 пикселей к краю другого клипа или к отметке, встают ровно туда; жёлтая линия показывает, к чему прилипло.',
       'Ножницы - «Разрезать под отметкой (S)» - делят клип под красной отметкой времени на два. Корзина - «Удалить выбранное (Del)» - убирает выбранное; клипы видео сдвигаются встык, звук и подписи после них едут вместе с ними.',
       'Выбрать несколько - Ctrl+щелчок (или Shift+щелчок) по клипам, всё сразу - Ctrl+A, снять - Esc.',
@@ -158,7 +159,7 @@ const RU = [
     'В панели - «Внутри архива»: список файлов с размерами; «Извлечь всё» - достать файлы. Чтобы перепаковать архив, выберите другой формат в «Во что».',
   ] },
   { id: 'look', title: 'Вид, темы и язык', text: [
-    'Тема и язык - в верхней строке и на стартовом экране: «Стекло», «Строгая», «Светлая», «Ночная», «Тёплая» (как в Paint Pro); русский или английский. Выбор запоминается.',
+    'Тема и язык - в шапке и на стартовом экране. Тем 10, те же, что в Paint Pro и других программах MechtaFork: по умолчанию «MechtaFork тёмная», ещё «Изумрудное стекло», «Закат», «Океан», «Хлопок» (светлая), «Зимняя ночь» (снег и иней), «OLED-чёрная», «Терминал: янтарь» (развёртка), «Макинтош 84» и «Ретро 95». Кнопка темы открывает карточки: у каждой - мини-окно FormatBox в её цветах; стрелки ходят по карточкам, Enter выбирает. Снег, иней и развёртку выключает флажок «Эффекты темы»; над просмотром, дорожками и холстом их нет никогда. Прежняя тема из старой версии переходит в ближайшую новую. Выбор запоминается.',
     'Узкое окно и телефон: очередь и панель встают друг под другом, кнопки переносятся.',
   ] },
   { id: 'keys', title: 'Клавиши', text: [
@@ -200,7 +201,7 @@ const EN = [
     'There are two versions: in the browser (the page) and the desktop app. The app can do more: real ffmpeg for big videos, LibreOffice for documents, saving next to the source file.',
   ] },
   { id: 'start', title: 'Getting started', text: [
-    'The main screen has three roads: «Converter» (files to another format), «Video editor» (join and cut videos) and «Tools» (special conversions as cards). The same three tabs sit at the top of the window; the FormatBox logo takes you back to the main screen and keeps the queue.',
+    'The main screen has four equal modes - separate programs inside FormatBox: «Converter» (files to another format), «Video editor» (multi-track editing), «Photo editor» (photo editing) and «Tools» (special conversions as cards). A file dropped on a mode card opens right in that mode. Each mode has its own header: icon, name and what it does; on the right - icons to switch to another mode. The FormatBox logo takes you back to the main screen and keeps the queue and the project.',
     { list: [
       'Drop files into the big «Drop files here» area or press «Choose files». Several at once is fine. Later - «Add more».',
       'The «Convert [any file] to [format]» line: press a format button to open the format grid by kind with search (type «jpeg», «music», «3d»). New files that can take that format get it. «Popular» - ready pairs like MP4 → MP3 or HEIC → JPG: a click sets the pair and opens the file chooser.',
@@ -222,11 +223,12 @@ const EN = [
     ] },
   ] },
   { id: 'editor', title: 'Video editor', text: [
+    'An empty project starts with the frame format: «YouTube, screen» (16:9), «TikTok, Reels, Shorts» (9:16), «Square» (1:1), «Feed post» (4:5) - the card sets «Frame»; next to them «Add videos and photos», «Open project» and recent projects.',
     'A small editing desk: join several videos and photos, trim them, add music and captions, set transitions and get one MP4.',
     { list: [
       '«+ Video and photos» - clips line up on the «Video» track one after another. A photo lasts 3 seconds by default. You can also drop files right into the editor.',
       'Clip order - drag a clip along the track. Drag a clip edge to trim its start or end. Exact numbers are in «Properties» on the right: «Start, s», «End, s», for a photo - «Length, s».',
-      'A video clip shows a strip of frames with the wave of its sound below; music shows its own wave (the height is the loudness). Zoom - the − and + buttons or Ctrl+wheel.',
+      'A video clip shows a strip of frames with the wave of its sound below; music shows its own wave (the height is the loudness). Zoom - the − and + buttons or Ctrl+wheel. Under the tracks is a scroll bar: drag the thumb to scroll, drag its ends to zoom in or out, click the bar to jump there.',
       '«Magnet (N)» (the horseshoe button): a clip, an edge or a caption let go closer than 8 pixels to another clip edge or to the playhead lands exactly there; a yellow line shows what it snapped to.',
       'Scissors - «Split at the playhead (S)» - cut the clip under the red time mark in two. The bin - «Delete the selection (Del)» - removes the selection; video clips close the gap, sound and captions after them move along.',
       'Select several - Ctrl+click (or Shift+click) on clips, everything - Ctrl+A, nothing - Esc.',
@@ -349,7 +351,7 @@ const EN = [
     'The panel shows "Inside the archive": the files with sizes; "Extract all" takes the files out. To repack an archive, pick another format in "Convert to".',
   ] },
   { id: 'look', title: 'Look, themes and language', text: [
-    'Theme and language are in the top bar and on the start screen: "Glass", "Formal", "Light", "Night", "Warm" (as in Paint Pro); Russian or English. The choice is remembered.',
+    'Theme and language are in the header and on the start screen. There are 10 themes, the same as in Paint Pro and other MechtaFork programs: "MechtaFork dark" by default, plus "Emerald glass", "Sunset", "Ocean", "Cotton" (light), "Winter night" (snow and frost), "OLED black", "Amber terminal" (scanlines), "Macintosh 84" and "Retro 95". The theme button opens cards, each with a mini FormatBox window in its colors; arrows move between cards, Enter picks. The "Theme effects" box turns snow, frost and scanlines off; they never cover the preview, the tracks or the canvas. A theme from an older version moves to the closest new one. The choice is remembered.',
     'Narrow window and phone: the queue and the panel stack, buttons wrap.',
   ] },
   { id: 'keys', title: 'Keys', text: [

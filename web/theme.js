@@ -6,7 +6,8 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.AppTheme = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+// FormatBox: package.json type=module - в Node файл грузится как ES-модуль (module нет, this пуст): тогда globalThis.AppTheme
+})(typeof self !== 'undefined' ? self : globalThis, function () {
   'use strict';
 
 // themes-10:meta:begin - пишет tools/themes/export.mjs (репо Paint), руками не править

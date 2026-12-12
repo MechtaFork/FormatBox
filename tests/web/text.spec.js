@@ -116,12 +116,12 @@ test('экспорт в браузере (ffmpeg.wasm) с анимацией п�
   expect(got[0]).toBeLessThan(got[1] * 0.6);
 });
 
-test('галочки списков подписи (шаблон, шрифт, место, анимации): >= 20 px от края, >= 10 px от текста', async ({ page }) => {
+test('галочки списков подписи (шаблон, шрифт, место, анимации): 13-15 px от края (П-696), >= 8 px от текста', async ({ page }) => {
   await load(page);
   const list = await page.evaluate(() => [...document.querySelectorAll('#edInsp .dd-btn')].filter((b) => b.getClientRects().length).map((b) => {
     const r = b.getBoundingClientRect(), ch = b.querySelector('.chev').getBoundingClientRect(), v = b.querySelector('.v').getBoundingClientRect();
     return { right: r.right - ch.right - parseFloat(getComputedStyle(b).borderRightWidth), gap: ch.left - v.right };
   }));
   expect(list.length).toBeGreaterThanOrEqual(5);
-  for (const a of list) { expect(a.right).toBeGreaterThanOrEqual(20); expect(a.gap).toBeGreaterThanOrEqual(10); }
+  for (const a of list) { expect(a.right).toBeGreaterThanOrEqual(13); expect(a.right).toBeLessThanOrEqual(15); expect(a.gap).toBeGreaterThanOrEqual(8); }
 });

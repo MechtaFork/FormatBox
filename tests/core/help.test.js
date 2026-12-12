@@ -1,5 +1,7 @@
 // Законы справки «Как пользоваться»: новая функция без справки - красный
 import test from 'node:test';
+import '../../web/theme.js';
+const { AppTheme } = globalThis;
 import assert from 'node:assert/strict';
 import { HELP, helpSections, helpText, sectionText } from '../../web/core/help.js';
 import { FORMATS } from '../../web/core/formats.js';
@@ -36,7 +38,8 @@ test('закон: справка называет каждый вид «В 3D и
     keys.push('home.pick', 'home.popular', 'q.addMore', 'q.settings', 'q.hide', 'q.convertAll', 'q.convertOne', 'q.allTo', 'cancelAll', 'clearDone', 'save', 'show', 'out.pick', 'out.reset', 'presets',
       'archive.list', 'archive.extract', 'office.get', 'office.recheck', 'preview10', 'preview', 'before');
     for (const k of keys) assert.ok(text.includes(d[k]), `${lang}: нет «${d[k]}» (${k})`);
-    for (const th of ['glass', 'formal', 'light', 'night', 'warm']) assert.ok(text.includes(d[`theme.${th}`]), `${lang}: тема ${th}`);
+    // 10 тем (П-705) - каждая названа в справке своим именем на языке справки
+    for (const th of AppTheme.THEMES) assert.ok(text.includes(lang === 'en' ? th.en : th.name), `${lang}: тема ${th.id}`);
   }
 });
 

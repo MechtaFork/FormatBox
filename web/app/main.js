@@ -116,6 +116,7 @@ function renderModeHead() {
     const box = b.querySelector('.ms-ic');
     if (s && box && !box.firstChild) box.innerHTML = s.outerHTML;
     b.title = t(`mode.${b.dataset.view}`);
+    b.setAttribute('aria-label', b.title);
   }
   document.title = $('#menu').hidden ? `${t(`mode.${v}`)} - FormatBox` : 'FormatBox';
 }

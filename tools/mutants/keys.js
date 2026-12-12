@@ -71,5 +71,5 @@ export const windowMutants = [
   { name: 'keys win: drag starts from static place', file: E, from: "return { x: KF.propAt(s.track, c, 'x', l), y: KF.propAt(s.track, c, 'y', l), scale: KF.propAt(s.track, c, 'scale', l) }; };", to: "return s.track === 'overlay' ? c : F.fx(c); };", app, grep: 'мышь в просмотре при ключах' },
   { name: 'keys win: audio preview ignores keys', file: E, from: "T.audioGain({ ...a, volume: KF.propAt('audio', a, 'volume', time - a.start) }, time)", to: 'T.audioGain(a, time)', app, grep: 'громкость с ключами' },
   { name: 'keys win: hit test ignores tilt', file: E, from: '      if (inside(K.overlayRect(o, cw, ch, W, H), f.angle)) return', to: '      if (inside(K.overlayRect(o, cw, ch, W, H))) return', app, grep: 'наклон' },
-  { name: 'keys win: chevron close to the edge', file: 'web/app.css', from: 'height: 34px; padding: 0 22px 0 12px; text-align: left;', to: 'height: 34px; padding: 0 14px 0 12px; text-align: left;', app, grep: 'галочки списков' },
+  { name: 'keys win: chevron close to the edge', file: 'web/app.css', from: 'height: 34px; padding: 0 14px 0 12px; text-align: left;', to: 'height: 34px; padding: 0 6px 0 12px; text-align: left;', app, grep: 'галочки списков' },
 ];

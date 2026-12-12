@@ -10,7 +10,7 @@ const header = (page) => E(page, () => {
   const top = document.querySelector('.top').getBoundingClientRect();
   const vis = (e) => e && e.getClientRects().length && getComputedStyle(e).display !== 'none';
   const ctl = (sel) => { const s = document.querySelector(sel); const e = s?.closest('.dd') || s; return vis(e) ? e.getBoundingClientRect() : null; };
-  const row = ['#brandBtn', '#themeSel', '#langSel', '#helpBtn'].map((s) => [s, ctl(s)]).filter(([, r]) => r).map(([s, r]) => ({ s, top: Math.round(r.top), left: r.left, right: r.right }));
+  const row = ['#brandBtn', '#themeBtn', '#langSel', '#helpBtn'].map((s) => [s, ctl(s)]).filter(([, r]) => r).map(([s, r]) => ({ s, top: Math.round(r.top), left: r.left, right: r.right }));
   const tabs = document.querySelector('.tabs').getBoundingClientRect();
   const btns = [...document.querySelectorAll('.tabs button')].map((b) => { const r = b.getBoundingClientRect(); return { t: b.textContent, clip: b.scrollWidth - b.clientWidth, left: r.left, right: r.right, top: r.top, bottom: r.bottom }; });
   const out = [...document.querySelector('.top').children].filter(vis).filter((e) => { const r = e.getBoundingClientRect(); return r.left < top.left - 0.5 || r.right > top.right + 0.5; }).map((e) => e.id || e.className);

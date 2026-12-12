@@ -170,7 +170,7 @@ test('громкость с ключами: звук в просмотре ти�
   expect(await level(a.start + 1.6)).toBeGreaterThan(0.9);
 });
 
-test('галочки списков в свойствах редактора: >= 20 px от правого края, >= 10 px от текста (Алексей 12.12)', async ({ page }) => {
+test('галочки списков в свойствах редактора: 13-15 px от правого края, >= 8 px от текста (Алексей 12.12: «золотую середину», П-696)', async ({ page }) => {
   await load(page);
   await overlay(page);
   await seek(page, 0.5);
@@ -180,7 +180,7 @@ test('галочки списков в свойствах редактора: >=
     return { right: r.right - ch.right - parseFloat(getComputedStyle(b).borderRightWidth), gap: ch.left - v.right, inside: r.right <= document.querySelector('#edInsp').getBoundingClientRect().right + 0.5 };
   }));
   expect(list.length, 'плавность и наложение').toBeGreaterThanOrEqual(2);
-  for (const a of list) { expect(a.right).toBeGreaterThanOrEqual(20); expect(a.gap).toBeGreaterThanOrEqual(10); expect(a.inside).toBe(true); }
+  for (const a of list) { expect(a.right).toBeGreaterThanOrEqual(13); expect(a.right).toBeLessThanOrEqual(15); expect(a.gap).toBeGreaterThanOrEqual(8); expect(a.inside).toBe(true); }
 });
 
 test('экспорт в браузере (ffmpeg.wasm) с ключами: MP4 собирается, «поверх» в готовом видео там же, где в просмотре', async ({ page }) => {

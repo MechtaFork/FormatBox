@@ -177,7 +177,7 @@ test('360 главный экран: «в» и кнопка формата на 
 });
 
 // 10. Светлая тема: поля светлее панели и с заметной рамкой
-test('светлая тема: поля ввода светлее панели, рамка видна', async ({ page }) => {
+test('светлая тема: поля ввода не темнее панели, рамка видна', async ({ page }) => {
   await openApp(page, { theme: 'cotton' });
   await addFiles(page, 'photo.jpg');
   await selectJob(page, 0);
@@ -195,7 +195,8 @@ test('светлая тема: поля ввода светлее панели, 
   });
   expect(r.length).toBeGreaterThan(2);
   for (const x of r) {
-    expect(x.bg).toBeGreaterThan(x.panel + 0.03);
+    // П-705: у «Хлопка» панель #fcfcfc почти белая - поле белое не темнее панели, отличие даёт рамка (ниже)
+    expect(x.bg).toBeGreaterThanOrEqual(x.panel - 0.001);
     expect((x.bg + 0.05) / (x.border + 0.05)).toBeGreaterThan(1.35);
   }
 });

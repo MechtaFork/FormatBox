@@ -2,7 +2,6 @@
 const app = 'tests/web/ui.spec.js';
 const conv = 'tests/web/convert.spec.js';
 export default [
-  { name: 'web: warm theme white text on ochre', file: 'web/app.css', from: ':root[data-theme="warm"] { --on-accent: #1d1610; }', to: '', app, grep: 'тема warm' },
   // 11.12: три мутанта били по мёртвым правилам (.work, .top z-index, #panelBody вне .job-settings) - правила удалены,
   // мутанты переведены на живые правила тех же законов
   { name: 'web: narrow window keeps four job columns', file: 'web/app.css', from: '  .job { grid-template-columns: 40px minmax(0, 1fr) auto; padding: 14px; gap: 10px 12px; }\n', to: '', app, grep: 'узкое окно 380 px \\(glass\\)' },
