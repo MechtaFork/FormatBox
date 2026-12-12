@@ -103,6 +103,17 @@ test('ретушь: щелчок с «Точечное восстановлен�
   // после поворота по часовой точка итога (0,25; 0,75) - это (0,75; 0,75) в повёрнутой картинке до кадра: место то же самое
   expect(Math.abs(d.heal[1].x - 0.25)).toBeLessThan(0.02);
   expect(Math.abs(d.heal[1].y - 0.75)).toBeLessThan(0.02);
+  // с рамкой 1:1 точка итога - не та же доля исходника: (0,25; 0,75) в рамке = x рамки + 0,25 её ширины
+  await page.click('[data-tab="crop"]');
+  await page.locator('#phAspect').selectOption('1:1');
+  await page.click('[data-tab="retouch"]');
+  await page.click('#phHeal');
+  const [x3, y3] = await canvasPoint(page, 0.25, 0.75);
+  await page.mouse.click(x3, y3);
+  d = await doc(page);
+  expect(Math.abs(d.heal[2].x - (d.crop.x + 0.25 * d.crop.w))).toBeLessThan(0.02);
+  expect(Math.abs(d.heal[2].y - (d.crop.y + 0.75 * d.crop.h))).toBeLessThan(0.02);
+  expect(Math.abs(d.heal[2].x - 0.25) + Math.abs(d.heal[2].y - 0.75)).toBeGreaterThan(0.05);
   await page.keyboard.press('Escape');
   expect(await E(page, () => document.querySelector('#photoRoot').dataset.tool)).toBe('select');
   await page.locator('#phFx-sharpen').fill('70');
@@ -157,17 +168,21 @@ test('слои: «+ Текст», «+ Стикер», «+ Фигура»; сло
   expect(errors).toEqual([]);
 });
 
-async function exported(page) {
+async function exported(page, probe = -1) {
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#phExport')]);
   const bytes = fs.readFileSync(await dl.path());
-  const info = await E(page, async (b64) => {
+  const info = await E(page, async ([b64, pr]) => {
     const blob = await (await fetch(`data:application/octet-stream;base64,${b64}`)).blob();
     const bmp = await createImageBitmap(blob);
     const c = new OffscreenCanvas(bmp.width, bmp.height); const g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
     const d = g.getImageData(0, 0, bmp.width, bmp.height).data;
     let transparent = 0; for (let i = 3; i < d.length; i += 4) if (d[i] < 128) transparent++;
-    return { w: bmp.width, h: bmp.height, transparent };
-  }, bytes.toString('base64'));
+    // точка глубоко в убранном фоне: прозрачна она и соседи на 3 точки вокруг (у края маска мягкая)
+    let firstT = -1; const W = bmp.width; const clear = (x, y) => d[(y * W + x) * 4 + 3] === 0;
+    for (let y = 3; y < bmp.height - 3 && firstT < 0; y++) for (let x = 3; x < W - 3; x++) if ([-3, 0, 3].every((dy) => [-3, 0, 3].every((dx) => clear(x + dx, y + dy)))) { firstT = y * W + x; break; }
+    const ci = Math.max(0, pr) * 4;
+    return { w: bmp.width, h: bmp.height, transparent, firstT, probe: [d[ci], d[ci + 1], d[ci + 2]] };
+  }, [bytes.toString('base64'), probe]);
   return { name: dl.suggestedFilename(), bytes, ...info };
 }
 
@@ -191,9 +206,14 @@ test('экспорт: JPG 1:1 - «photo-photo.jpg» 300×300; PNG с «Убра�
   r = await exported(page);
   expect(r.name).toBe('photo-photo.png');
   expect(r.transparent).toBeGreaterThan(0);
+  // JPG с «Убрать фон»: убранный фон белый (не чёрный, как дал бы JPEG из прозрачного)
+  await page.locator('#phFormat').selectOption('jpg');
+  const at = r.firstT;
+  r = await exported(page, at);
+  expect(r.probe.every((v) => v > 230), `точка убранного фона ${r.probe}`).toBe(true);
   await page.reload();
   await page.waitForSelector('body[data-ready="1"]');
-  await expect(page.locator('#phExport')).toHaveText('Экспорт PNG');
+  await expect(page.locator('#phExport')).toHaveText('Экспорт JPG');           // последний выбранный формат
   expect(errors).toEqual([]);
 });
 

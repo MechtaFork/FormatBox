@@ -29,6 +29,7 @@ test('пропорция: рамка нужной пропорции, по це�
       const c = P.aspectRect(W, H, ratio);
       assert.ok(Math.abs((c.w * W) / (c.h * H) - ratio) < 0.01 * ratio + 2 / Math.min(c.w * W, c.h * H), id);
       assert.ok(c.w === 1 || c.h === 1, 'упирается в край');
+      assert.ok(c.x >= -1e-9 && c.y >= -1e-9 && c.w <= 1 + 1e-9 && c.h <= 1 + 1e-9, `в границах ${id} ${W}x${H}`);
       assert.ok(Math.abs(c.x - (1 - c.w) / 2) < 1e-3 && Math.abs(c.y - (1 - c.h) / 2) < 1e-3);
     }
   }
@@ -76,6 +77,12 @@ test('поворот: 4 раза по часовой = как было; туда
     const once = P.rotate(d);
     assert.deepEqual(P.orientedSize(once), [d.h, d.w]);
     assert.ok(Math.abs(once.crop.w - d.crop.h) < 2e-4, 'рамка повёрнута');
+    // по часовой точка (x, y) переезжает в (1 - y, x): ретушь, слой и штрих едут вместе с картинкой
+    const turn = ([x, y]) => [1 - y, x];
+    const near = (a, b) => Math.abs(a[0] - b[0]) < 2e-4 && Math.abs(a[1] - b[1]) < 2e-4;
+    assert.ok(near([once.heal[0].x, once.heal[0].y], turn([d.heal[0].x, d.heal[0].y])), 'ретушь едет');
+    assert.ok(near([once.layers[0].x, once.layers[0].y], turn([d.layers[0].x, d.layers[0].y])), 'слой едет');
+    assert.ok(near(once.layers[1].pts[0], turn(d.layers[1].pts[0])), 'штрих едет');
   }
 });
 
@@ -84,7 +91,7 @@ test('пиксели: поворот на 90° и отражение - ровн�
   for (let k = 0; k < 40; k++) {
     const src = noise(8 * r.int(1, 5), 8 * r.int(1, 5), 100 + k);
     let d = P.newPhoto({ width: src.width, height: src.height });
-    if (k % 2) d = P.setCrop(d, { x: 0.25, y: 0.25, w: 0.5, h: 0.5 });
+    if (k % 2) d = P.setCrop(d, { x: 0.125, y: 0.375, w: 0.5, h: 0.5 });   // не по центру: отражение рамки видно
     const base = P.renderPhoto(d, src);
     assert.ok(same(P.renderPhoto(P.rotate(d), src), rot90(base)), 'по часовой');
     assert.ok(same(P.renderPhoto(P.flip(d, 'h'), src), mirror(base)), 'отражение ↔');
@@ -95,6 +102,9 @@ test('пиксели: поворот на 90° и отражение - ровн�
   const src = noise(16, 8, 7);
   assert.ok(same(P.renderPhoto(P.newPhoto({ width: 16, height: 8 }), src), src), 'пустой рецепт - та же картинка');
   assert.notEqual(P.renderPhoto(P.newPhoto({ width: 16, height: 8 }), src).data, src.data, 'исходник не меняется');
+  const before = Uint8ClampedArray.from(src.data);
+  P.renderPhoto(P.addHeal(P.newPhoto({ width: 16, height: 8 }), { x: 0.5, y: 0.5, r: 0.2 }), src);
+  assert.deepEqual(src.data, before, 'ретушь не пишет в исходник');
 });
 
 test('выпрямление: углы кадра попадают в повёрнутую картинку (без пустых углов), увеличение наименьшее; ровная картинка остаётся ровной', () => {
@@ -162,6 +172,7 @@ test('ретушь: тёмное пятно на ровном фоне исче�
   const g = img(40, 40, (x) => [x * 6, 0, 0]);
   const out = P.renderPhoto(P.addHeal(P.newPhoto({ width: 40, height: 40 }), { x: 0.5, y: 0.5, r: 0.1 }), g);
   assert.ok(Math.abs(px(out, 20, 20)[0] - 120) <= 8, `середина ${px(out, 20, 20)[0]}`);
+  assert.ok(px(out, 23, 20)[0] - px(out, 17, 20)[0] > 15, 'внутри круга тот же наклон, а не ровное пятно');
   assert.deepEqual(px(out, 2, 2), px(g, 2, 2));
   let d = P.newPhoto();
   for (let i = 0; i < 205; i++) d = P.addHeal(d, { x: 5, y: -1, r: 9 });
@@ -198,6 +209,7 @@ test('резкость, шумодав, виньетка, зерно: ровно
   const dev = (im) => { let s = 0, n = 0; for (let y = 5; y < H - 5; y++) for (let x = 5; x < 25; x++) { s += (px(im, x, y)[0] - 80) ** 2; n++; } return Math.sqrt(s / n); };
   assert.ok(dev(dn) < dev(noisy) * 0.75, `шум ${dev(dn)} от ${dev(noisy)}`);
   assert.ok(px(dn, 2, 20)[0] < 100 && px(dn, 57, 20)[0] > 150, 'край цел');
+  assert.ok(px(dn, 29, 20)[0] < 100 && px(dn, 30, 20)[0] > 150, 'перепад не размыт шумодавом');
   const vg = P.renderPhoto(P.setFx(d0, 'vignette', 60), flat);
   assert.ok(Math.abs(px(vg, 30, 20)[0] - 120) <= 1, 'середина как была');
   assert.ok(px(vg, 0, 0)[0] < px(vg, 15, 10)[0] && px(vg, 15, 10)[0] <= px(vg, 30, 20)[0], 'к углам темнее');

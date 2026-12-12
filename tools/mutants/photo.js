@@ -22,7 +22,8 @@ export default [
   { name: 'ph: curve straight kept', file: P, from: '  if (out.length < 2 || out.every(([x, y]) => x === y)) return null;', to: '  if (out.length < 2) return null;', test: T },
   { name: 'ph: curve not applied', file: P, from: '  if (d.curve) { const t = curveTable(d.curve);', to: '  if (false) { const t = curveTable(d.curve);', test: T },
   { name: 'ph: heal no diffusion', file: P, from: '  const iters = Math.min(400, Math.ceil(r * 3) + 20);', to: '  const iters = 0;', test: T },
-  { name: 'ph: heal leaks outside', file: P, from: '    if (inside[k]) for (let c = 0; c < 3; c++) s[(y * W + x) * 4 + c] = Math.round(buf[k * 3 + c]);', to: '    for (let c = 0; c < 3; c++) s[(y * W + x) * 4 + c] = Math.round(buf[k * 3 + c]);', test: T },
+  // 12.12: «heal leaks outside» был равносилен (вне круга в буфере те же точки) - заменён началом с края круга
+  { name: 'ph: heal no ring start', file: P, from: '  if (rn) for (let k = 0; k < bw * bh; k++) if (inside[k])', to: '  if (false) for (let k = 0; k < bw * bh; k++) if (inside[k])', test: T },
   { name: 'ph: heal unlimited', file: P, from: '  if (d.heal.length >= HEAL_MAX) return d;', to: '', test: T },
   { name: 'ph: blur one pass', file: P, from: '  for (let k = 0; k < 3; k++) { pass(a, b, true); pass(b, a, false); }', to: '  pass(a, b, true); a.set(b);', test: T },
   { name: 'ph: sharpen flat changes', file: P, from: 'img.data[i + c] = img.data[i + c] + amt * (img.data[i + c] - b.data[i + c]);', to: 'img.data[i + c] = img.data[i + c] + amt * 10;', test: T },
