@@ -132,7 +132,7 @@ export function createEditor(root, { app, t, toast }) {
     <div class="ed-top">
       <div class="ed-stage surface">
         <div class="ed-screen"><canvas id="edCanvas" width="1280" height="720"></canvas>
-          <div class="ed-empty" id="edEmpty"><b data-t="ed.empty"></b><span class="dim" data-t="ed.emptyHint"></span><span class="dim ed-keys-hint" id="edKeysHint" data-t="ed.keysHint"></span><div class="ed-recent" id="edRecent"></div></div></div>
+          <div class="ed-empty" id="edEmpty"><b data-t="ed.empty"></b><span class="dim" data-t="ed.emptyHint"></span><div class="ed-fmts" role="group" data-tt="ed.fmtTitle"><button type="button" class="ed-fmt" data-aspect="16:9" aria-pressed="false"><i style="--ar:16/9"></i><b>16:9</b><small data-t="ed.fmt.wide"></small></button><button type="button" class="ed-fmt" data-aspect="9:16" aria-pressed="false"><i style="--ar:9/16"></i><b>9:16</b><small data-t="ed.fmt.tall"></small></button><button type="button" class="ed-fmt" data-aspect="1:1" aria-pressed="false"><i style="--ar:1/1"></i><b>1:1</b><small data-t="ed.fmt.square"></small></button><button type="button" class="ed-fmt" data-aspect="4:5" aria-pressed="false"><i style="--ar:4/5"></i><b>4:5</b><small data-t="ed.fmt.post"></small></button></div><div class="ed-empty-acts"><button type="button" class="primary" id="edAdd2" data-t="ed.addMedia2"></button><button type="button" id="edOpen2" data-t="ed.openProject"></button></div><span class="dim ed-keys-hint" id="edKeysHint" data-t="ed.keysHint"></span><div class="ed-recent" id="edRecent"></div></div></div>
         <div class="ed-transport">
           <button type="button" id="edPlay" class="icon play" aria-label=""><svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 2.5v11l9.5-5.5z" fill="currentColor"/></svg></button>
           <span id="edTime" class="ed-time"></span>
@@ -633,7 +633,7 @@ export function createEditor(root, { app, t, toast }) {
       if (isSel('text', x.id)) outline(captionBox(cx, x, W, H), 0);
     }
     $('#edEmpty').hidden = p.video.length + p.overlay.length + p.audio.length + p.text.length > 0;
-    if (!$('#edEmpty').hidden) renderRecent();
+    if (!$('#edEmpty').hidden) { renderRecent(); for (const f of root.querySelectorAll('.ed-fmt')) f.setAttribute('aria-pressed', String(f.dataset.aspect === p.aspect)); }
     scheduleAutosave();
     const d = T.duration(p);
     $('#edTime').textContent = `${fmtT(time)} / ${fmtT(d)}`;
@@ -2359,6 +2359,10 @@ export function createEditor(root, { app, t, toast }) {
   $('#edDelete').addEventListener('click', deleteSel);
   $('#edUndo').addEventListener('click', () => { h = T.undo(h); pruneSel(); render(); });
   $('#edRedo').addEventListener('click', () => { h = T.redo(h); pruneSel(); render(); });
+  // пустой проект: формат кадра карточками (YouTube, TikTok/Reels, квадрат, пост) и главные действия
+  for (const f of root.querySelectorAll('.ed-fmt')) f.addEventListener('click', (e) => { e.stopPropagation(); const sel = $('#edAspect'); sel.value = f.dataset.aspect; sel.dispatchEvent(new Event('change', { bubbles: true })); });
+  $('#edAdd2').addEventListener('click', (e) => { e.stopPropagation(); $('#edAddMedia').click(); });
+  $('#edOpen2').addEventListener('click', (e) => { e.stopPropagation(); $('#edOpen').click(); });
   $('#edAspect').addEventListener('change', (e) => { apply(T.setAspect(P(), e.target.value)); if (e.target.value === 'custom') { sels = []; render(); } });
   enhanceSelect($('#edAspect'));
   $('#edSave').addEventListener('click', () => { download('project.fbproj', new Blob([T.saveProject(P())], { type: 'application/json' })); autosaveNow(); toast(t('ed.saved')); });

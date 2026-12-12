@@ -136,7 +136,7 @@ export function createPhoto(root, { app, t, toast }) {
     <div class="ph-top">
       <div class="ph-stage surface" id="phStage">
         <canvas id="phCanvas" width="960" height="640"></canvas>
-        <div class="ph-empty" id="phEmpty"><b data-t="ph.empty"></b><span class="dim" data-t="ph.emptyHint"></span><button type="button" class="primary" id="phOpen2" data-t="ph.open"></button></div>
+        <div class="ph-empty" id="phEmpty"><span class="mode-art art-photo" aria-hidden="true"><i class="pic"><s></s></i><i class="crop"></i><i class="sl s1"><b></b></i><i class="sl s2"><b></b></i></span><b data-t="ph.empty"></b><span class="dim" data-t="ph.emptyHint"></span><button type="button" class="primary" id="phOpen2" data-t="ph.open2"></button><ul class="ph-feats"><li><b data-t="ph.tab.crop"></b><span data-t="ph.feat.crop"></span></li><li><b data-t="ph.tab.color"></b><span data-t="ph.feat.color"></span></li><li><b data-t="ph.tab.retouch"></b><span data-t="ph.feat.retouch"></span></li><li><b data-t="ph.tab.layers"></b><span data-t="ph.feat.layers"></span></li><li><b data-t="ph.tab.export"></b><span data-t="ph.feat.export"></span></li></ul></div>
       </div>
       <aside class="ph-insp surface" id="phInsp">
         <div class="ph-tabs" role="tablist" id="phTabs">${TABS.map((k) => `<button type="button" role="tab" data-tab="${k}" data-t="ph.tab.${k}"></button>`).join('')}</div>

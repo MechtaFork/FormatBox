@@ -167,8 +167,7 @@ body > header, body > main { position: relative; z-index: 1; }
 @media (max-width: 760px) {
   #menu .modes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   #menu .mode { padding: 8px 8px 12px; gap: 8px; }
-  .mode-art { height: 72px; }
-  .mode-art > * { scale: 0.62; transform-origin: 50% 30%; }
+  .mode-art { zoom: 0.62; }
   #menu .mode-head { grid-template-columns: minmax(0, 1fr); padding: 0 4px; }
   #menu .mode .mode-ic { display: none; }
   #menu .mode b { font-size: 15px; }
@@ -232,3 +231,41 @@ button:disabled { opacity: 0.62; }
 .fmt-chip { color: color-mix(in srgb, var(--k) 14%, var(--text)); }
 /* подпись последней отметки шкалы вылезала за дорожки на 27 px - лишняя прокрутка, когда всё и так видно */
 .ed-inner .ed-ruler { overflow: hidden; }
+
+/* ── пустой видеоредактор: формат кадра карточками и главные действия (на чёрном экране просмотра - свои светлые цвета) ── */
+.ed-empty { gap: 10px; overflow: auto; }
+.ed-fmts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 8px 0 2px; }
+.ed-empty .ed-fmt { display: grid; grid-template-rows: 44px auto auto; justify-items: center; align-items: center; gap: 3px; width: 112px; padding: 10px 8px 9px;
+  border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.07); color: #f4f4f8; }
+.ed-empty .ed-fmt:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.4); filter: none; }
+.ed-empty .ed-fmt[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: rgba(255, 255, 255, 0.1); }
+.ed-fmt i { display: block; height: 38px; max-width: 64px; aspect-ratio: var(--ar); border-radius: 4px; border: 2px solid rgba(244, 244, 248, 0.85); }
+.ed-fmt[data-aspect="16:9"] i { height: auto; width: 62px; }
+.ed-fmt[aria-pressed="true"] i { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.ed-fmt b { font-size: 13px; }
+.ed-fmt small { font-size: 11px; color: rgba(244, 244, 248, 0.78); line-height: 1.25; }
+.ed-empty-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.ed-empty-acts button:not(.primary) { background: rgba(255, 255, 255, 0.1); color: #f4f4f8; border-color: rgba(255, 255, 255, 0.28); }
+.ed-empty .ed-recent .ed-recent-item { color: #f4f4f8; }
+@media (max-width: 760px) { .ed-fmts { gap: 6px; } .ed-empty .ed-fmt { width: 76px; grid-template-rows: 30px auto; } .ed-fmt small { display: none; } .ed-fmt i { height: 26px; } .ed-fmt[data-aspect="16:9"] i { width: 44px; } .ed-empty .ed-keys-hint { display: none; } }
+
+/* ── пустой фоторедактор: картинка режима, главное действие и что умеет каждая вкладка ── */
+.ph-empty .mode-art { width: 240px; height: 120px; flex: none; margin-bottom: 4px; }
+.ph-empty > b { font-size: 17px; }
+.ph-feats { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: auto auto; gap: 5px 14px; text-align: left; font-size: 13px; max-width: 520px; }
+.ph-feats li { display: contents; }
+.ph-feats b { color: var(--text); font-weight: 700; }
+.ph-feats span { color: color-mix(in srgb, var(--text) 85%, var(--app-base)); }
+@media (max-width: 760px) { .ph-feats { grid-template-columns: 1fr; gap: 1px; } .ph-feats li { display: block; } .ph-feats b::after { content: " - "; font-weight: 400; } .ph-empty .mode-art { display: none; } }
+/* светлые темы: акцент чёрный - на чёрном экране главная кнопка светлая */
+.theme-light .ed-empty-acts .primary { background: #f4f4f8; color: #111111; }
+/* шапка 761-1040: переход между режимами значками помещается в один ряд (прежнее правило уводило вкладки вторым рядом) */
+@media (min-width: 761px) {
+  .top .mode-switch { order: 0; width: auto; display: inline-flex; }
+  .top .mode-switch button { flex: none; }
+}
+@media (min-width: 761px) and (max-width: 940px) {
+  .theme-btn .v, .top .brand b { display: none; }
+  .theme-btn { padding: 0 10px; gap: 6px; }
+  .mode-switch button[aria-selected="true"] .ms-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
