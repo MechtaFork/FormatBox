@@ -341,3 +341,51 @@ test('субтитры: новая дорожка подписей, строка
   assert.equal(S.linesOfTrack(p).length, 0);
   assert.deepEqual(S.phraseRange({ s: 1, e: 2 }), [1, 2]);
 });
+
+// 12.12 (мутанты mut-e12): точечные законы краёв
+test('края: фразы whisper внахлёст - не внахлёст; длинная по времени фраза - строки не дольше 6 с; строки не внахлёст', () => {
+  const j = { transcription: [
+    { offsets: { from: 0, to: 2000 }, text: ' one two', tokens: [{ text: ' one', offsets: { from: 0, to: 900 } }, { text: ' two', offsets: { from: 900, to: 2000 } }] },
+    { offsets: { from: 1500, to: 3000 }, text: ' three', tokens: [{ text: ' three', offsets: { from: 1500, to: 3000 } }] },
+  ] };
+  const { segs } = S.parseWhisper(j);
+  assert.ok(segs[1].s >= segs[0].e - EPS, `фразы внахлёст ${segs[0].e} > ${segs[1].s}`);
+  // 3 коротких слова на 15 с: по знакам влезает в строку, по времени - нет
+  const slow = [{ s: 0, e: 15, text: 'a b c', words: [{ w: 'a', s: 0, e: 1 }, { w: 'b', s: 7, e: 8 }, { w: 'c', s: 14, e: 15 }] }];
+  const lines = S.linesOf(slow);
+  assert.ok(lines.length >= 2);
+  for (const l of lines.slice(1, -1)) assert.ok(l.e - l.s <= S.LINE_DUR + EPS);
+  assert.ok(lines.every((l) => l.text.split(' ').length < 3), 'фраза разрезана по времени');
+  const over = S.linesOf([{ s: 0, e: 2, text: 'x', words: [] }, { s: 1, e: 3, text: 'y', words: [] }]);
+  assert.ok(over[1].s >= over[0].e - EPS, 'строки не внахлёст');
+});
+
+test('края: тишина - и по отношению к громкому (-30 дБ), и не громче пола (-60 дБ); длинное «эээ» (дольше 1,2 с) не режется', () => {
+  const sr = 1000;
+  const tone = (n, a) => Float32Array.from({ length: n }, (_, i) => a * Math.sin(i));
+  const join = (...xs) => { const o = new Float32Array(xs.reduce((s, x) => s + x.length, 0)); let k = 0; for (const x of xs) { o.set(x, k); k += x.length; } return o; };
+  // громко 1 с, -40 дБ (тише громкого на 40, но громче пола) 1 с, громко 1 с: тишина по отношению
+  const rel = S.silences(join(tone(1000, 1), tone(1000, 0.01), tone(1000, 1)), sr);
+  assert.equal(rel.length, 1);
+  assert.ok(Math.abs(rel[0][0] - 1) < 0.05 && Math.abs(rel[0][1] - 2) < 0.05);
+  // тихая запись: громкое -50 дБ, «тише на 30» = -80 - ниже пола; кусок -65 дБ тише пола -60 - тишина по полу
+  const quiet = S.silences(join(tone(1000, 0.0045), tone(1000, 0.0008), tone(1000, 0.0045)), sr);
+  assert.equal(quiet.length, 1, JSON.stringify(quiet));
+  const speech = { segs: [{ s: 0, e: 5, text: 'эээ', words: [{ w: 'эээ', s: 1, e: 1 + S.FILLER_MAX + 0.5 }, { w: 'мм', s: 3, e: 3.4 }] }], sil: [] };
+  const r = S.cutRanges(speech, { pauses: false, fillers: true });
+  assert.deepEqual(r, [[3, 3.4]]);
+});
+
+test('края: отпечаток раскладки без id (открытие проекта даёт новые id) и меняется от обрезки начала; слово не выходит за фразу', () => {
+  let p = T.newProject();
+  p = T.addClip(p, { src: 'a', dur: 10 });
+  p = T.addClip(p, { src: 'b', dur: 10 });
+  const st = S.layoutStamp(p);
+  const renum = { ...p, video: p.video.map((c, i) => ({ ...c, id: 100 + i })) };
+  assert.equal(S.layoutStamp(renum), st, 'новые id - тот же отпечаток');
+  const trimmed = T.trimClip(p, p.video[1].id, 2, 10);
+  const shifted = { ...trimmed, video: trimmed.video.map((c, i) => (i === 1 ? { ...c, in: 0, out: 8 } : c)) };
+  assert.notEqual(S.layoutStamp(trimmed), S.layoutStamp(shifted), 'тот же размер, другое начало исходника - другой отпечаток');
+  const sp = cleanSpeech({ lang: 'ru', segs: [{ s: 1, e: 2, text: 'да', words: [{ w: 'да', s: 1.5, e: 9 }] }], sil: [] });
+  assert.ok(sp.segs[0].words[0].e <= sp.segs[0].e + EPS, 'слово кончается внутри фразы');
+});

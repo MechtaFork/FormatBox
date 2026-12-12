@@ -74,7 +74,7 @@ const pcCfg = 'playwright.app.config.js';
 export const windowMutants = [
   { name: 'sp win: ai button does nothing', file: E, from: "    else { aiOpen = true; sels = []; selTrack = null; if (!aiInfo) loadAiInfo(); }", to: '    else { }', app, grep: 'панель в «Свойствах»' },
   { name: 'sp win: selection keeps panel', file: E, from: '  function aiShown() { return aiOpen && !sels.length && !selTrack; }', to: '  function aiShown() { return aiOpen; }', app, grep: 'панель в «Свойствах»' },
-  { name: 'sp win: subs enabled in browser', file: E, from: '    subs.disabled = !canSubs || !p.video.length || Boolean(aiJob);', to: '    subs.disabled = !p.video.length || Boolean(aiJob);', app, grep: 'панель в «Свойствах»' },
+  { name: 'sp win: subs enabled in browser', file: E, from: '    subs.disabled = !canSubs || !p.video.length || Boolean(aiJob);', to: '    subs.disabled = !p.video.length || Boolean(aiJob);', app, grep: 'с клипом на шкале' },
   { name: 'sp win: cut not applied', file: E, from: '      apply(project);\n      toast(t(\'ed.aiCutDone\'', to: "      toast(t('ed.aiCutDone'", app, grep: 'Вырезать паузы» в браузере' },
   { name: 'sp win: pause length ignored', file: E, from: '{ pauses: aiPref.pauses, fillers: aiPref.fillers && fresh, min: aiPref.pause }', to: '{ pauses: aiPref.pauses, fillers: aiPref.fillers && fresh, min: 2 }', app, grep: 'Вырезать паузы» в браузере' },
   { name: 'sp win: phrase click no seek', file: E, from: '        go.addEventListener(\'click\', () => seek(g.s + 0.001));', to: '', app, grep: 'Текст речи' },

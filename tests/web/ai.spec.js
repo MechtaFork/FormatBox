@@ -153,3 +153,12 @@ for (const [lang, w] of [['ru', 1400], ['en', 1400], ['ru', 1024], ['en', 760]])
     expect(errors).toEqual([]);
   });
 }
+
+test('«ИИ» в браузере: и с клипом на шкале «Субтитры из речи» серая (распознавание - только ПК)', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await openApp(page, { query: 'view=editor' });
+  await page.setInputFiles('#edFile', ['tests/fixtures/speech.mp4']);
+  await page.waitForFunction(() => window.formatboxApp.editor.project.video.length === 1);
+  await page.click('#edAi');
+  await expect(page.locator('#edAiSubs')).toBeDisabled();
+});

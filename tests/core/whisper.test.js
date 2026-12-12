@@ -18,15 +18,15 @@ const big = (file, mb) => { const fd = fs.openSync(file, 'w'); fs.ftruncateSync(
 test('модели: только ggml-*.bin больше 1 МБ, одно имя - из первой папки, от лёгкой к тяжёлой; нет папки - не беда', () => {
   const a = tmpDir('fb-m1-'), b = tmpDir('fb-m2-');
   try {
-    big(path.join(a, 'ggml-large-v3-turbo.bin'), 3);
-    big(path.join(a, 'ggml-base.bin'), 1.5);
+    big(path.join(a, 'ggml-large-v3-turbo.bin'), 1.2);   // по имени она после base, по размеру - раньше
+    big(path.join(a, 'ggml-base.bin'), 3);
     big(path.join(b, 'GGML-BASE.bin'), 2);
     big(path.join(b, 'ggml-tiny.bin'), 0.5);
     big(path.join(b, 'model.bin'), 2);
     fs.mkdirSync(path.join(b, 'ggml-dir.bin'));
     const list = listModels([path.join(a, 'нет'), a, b]);
-    assert.deepEqual(list.map((m) => m.name), ['ggml-base.bin', 'ggml-large-v3-turbo.bin']);
-    assert.equal(list[0].path, path.join(a, 'ggml-base.bin'));
+    assert.deepEqual(list.map((m) => m.name), ['ggml-large-v3-turbo.bin', 'ggml-base.bin']);
+    assert.equal(list[1].path, path.join(a, 'ggml-base.bin'));
     assert.deepEqual(listModels([]), []);
   } finally { fs.rmSync(a, { recursive: true, force: true }); fs.rmSync(b, { recursive: true, force: true }); }
 });
@@ -127,7 +127,9 @@ test('настоящий whisper.cpp: речь монтажа - английск
   assert.ok(fox.s > 3.5 && fox.s < 4.6, `вторая фраза после паузы: ${fox.s}`);
   assert.ok(r.sil.some(([a, b]) => b - a > 1.5));
   const ctl = new AbortController();
-  const p = transcribe({ whisper: wh, ffBin: ff.bin, models }, speechProject(), { model: base.name }, { signal: ctl.signal });
-  setTimeout(() => ctl.abort(), 300);
+  // стоп посреди самого whisper-cli (ход > 0,15 - звук уже готов), а не на ffmpeg
+  let seen = 0;
+  const p = transcribe({ whisper: wh, ffBin: ff.bin, models }, speechProject(), { model: base.name }, { signal: ctl.signal, progress: (v) => { seen = v; if (v > 0.16) ctl.abort(); } });
   await assert.rejects(p, /canceled/);
+  assert.ok(seen > 0.15, `стоп на whisper-cli: ход ${seen}`);
 });
