@@ -2,7 +2,7 @@ import { RU2, EN2 } from './i18n-ui.js';
 // Русский и английский. t('ключ', { n }) - подстановка {n}; plural - формы для русского.
 const RU = {
   'app.tagline': 'Конвертер всего: видео, звук, картинки, документы, архивы, 3D. Офлайн.',
-  'theme': 'Тема', 'theme.glass': 'Стекло', 'theme.formal': 'Строгая', 'theme.light': 'Светлая', 'theme.night': 'Ночная', 'theme.warm': 'Тёплая',
+  'theme': 'Тема',
   'lang': 'Язык',
   'add': 'Добавить файлы', 'drop': 'Перетащите файлы сюда или нажмите «Добавить файлы»', 'drop.short': 'Ещё файлы - сюда',
   'tools': 'Инструменты', 'tool.text3d': 'Текст в 3D', 'tool.join': 'Склеить видео',
@@ -59,7 +59,7 @@ const RU = {
 
 const EN = {
   'app.tagline': 'Convert everything: video, audio, images, documents, archives, 3D. Offline.',
-  'theme': 'Theme', 'theme.glass': 'Glass', 'theme.formal': 'Formal', 'theme.light': 'Light', 'theme.night': 'Night', 'theme.warm': 'Warm',
+  'theme': 'Theme',
   'lang': 'Language',
   'add': 'Add files', 'drop': 'Drop files here or press "Add files"', 'drop.short': 'More files - here',
   'tools': 'Tools', 'tool.text3d': 'Text to 3D', 'tool.join': 'Join videos',

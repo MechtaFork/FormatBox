@@ -20,6 +20,7 @@ import * as SP from '../core/speech.js';
 import * as SC from '../core/scenes.js';
 import * as RF from '../core/reframe.js';
 import { u2Input, u2Mask, U2_SIZE } from '../core/aiphoto.js';
+import * as HB from '../core/hbar.js';
 import { thumbTimes, peaks, peakSlice, waveHeight, shuttle, keyAction, removeSelection, toggleSelect } from '../core/strip.js';
 import { enhanceAll, enhanceSelect, syncSelect } from './picker.js';
 
@@ -173,6 +174,7 @@ export function createEditor(root, { app, t, toast }) {
         <div class="ed-playhead" id="edHead"></div>
         <div class="ed-snapline" id="edSnap" hidden></div>
       </div></div>
+      <div class="ed-hbar" id="edHbar" data-tt="ed.hbarTip"><div class="ed-hthumb" id="edHthumb"><i class="ed-hh l" data-side="l"></i><span class="ed-hgrip" aria-hidden="true"></span><i class="ed-hh r" data-side="r"></i></div></div>
     </div>
     <input type="file" id="edFile" accept="video/*,image/*" multiple hidden>
     <input type="file" id="edMusic" accept="audio/*" multiple hidden>
@@ -780,6 +782,55 @@ export function createEditor(root, { app, t, toast }) {
   function placeHead() {
     $('#edHead').style.left = `${time * pxPerSec()}px`;
   }
+  // Своя полоса прокрутки дорожек (П-705): ползунок = видимая часть шкалы, края ползунка - масштаб (core/hbar.js)
+  const tlSpan = () => Math.max(10, T.duration(P()) * 1.1);
+  function placeHbar() {
+    const sc = root.querySelector('.ed-scroll'), bar = $('#edHbar'), th = $('#edHthumb');
+    if (!sc || !bar) return;
+    const g = HB.thumbOf({ scrollLeft: sc.scrollLeft, scrollWidth: sc.scrollWidth, clientWidth: sc.clientWidth, bar: bar.clientWidth });
+    th.style.left = `${g.left}px`;
+    th.style.width = `${g.width}px`;
+    bar.dataset.full = g.full ? '1' : '';
+  }
+  // видимый кусок [t0, t1] (с) во всю ширину дорожек
+  function showRange(t0, t1) {
+    const sc = root.querySelector('.ed-scroll');
+    zoom = Math.max(1, Math.min(40, tlSpan() / Math.max(1e-6, t1 - t0)));
+    renderTimeline();
+    placeHead();
+    sc.scrollLeft = Math.max(0, t0 * pxPerSec());
+    placeHbar();
+  }
+  function wireHbar() {
+    const sc = root.querySelector('.ed-scroll'), bar = $('#edHbar'), th = $('#edHthumb');
+    const dims = () => ({ scrollWidth: sc.scrollWidth, clientWidth: sc.clientWidth, bar: bar.clientWidth });
+    sc.addEventListener('scroll', placeHbar, { passive: true });
+    new ResizeObserver(placeHbar).observe(sc);
+    new ResizeObserver(placeHbar).observe($('#edInner'));
+    bar.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const side = e.target.dataset?.side;
+      const x0 = e.clientX, bx = bar.getBoundingClientRect().left;
+      const k = pxPerSec(), t0 = sc.scrollLeft / k, t1 = (sc.scrollLeft + sc.clientWidth) / k, left0 = th.offsetLeft;
+      if (!side && !th.contains(e.target)) sc.scrollLeft = HB.scrollForClick(e.clientX - bx, dims());
+      const start = { left: th.offsetLeft };
+      bar.setPointerCapture?.(e.pointerId);
+      bar.classList.add('drag');
+      const move = (ev) => {
+        const dx = ev.clientX - x0;
+        if (side) {
+          const g = HB.rangeForHandle({ side, t0, t1, dx, bar: bar.clientWidth, span: tlSpan(), minSpan: tlSpan() / 40 });
+          showRange(g.t0, g.t1);
+        } else sc.scrollLeft = HB.scrollForThumb((th.contains(e.target) ? left0 : start.left) + dx, dims());
+      };
+      const up = () => { bar.classList.remove('drag'); removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
+      addEventListener('pointermove', move);
+      addEventListener('pointerup', up);
+    });
+    placeHbar();
+  }
+
   function setZoom(z, keepT = time) {
     const sc = root.querySelector('.ed-scroll');
     zoom = Math.max(1, Math.min(40, z));
@@ -2341,6 +2392,7 @@ export function createEditor(root, { app, t, toast }) {
   $('#edZoomIn').addEventListener('click', () => setZoom(zoom * 1.6));
   $('#edZoomOut').addEventListener('click', () => setZoom(zoom / 1.6));
   root.querySelector('.ed-scroll').addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.25 : 0.8)); } }, { passive: false });
+  wireHbar();
   root.addEventListener('dragover', (e) => e.preventDefault());
   root.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); if (e.dataTransfer?.files?.length) addFiles([...e.dataTransfer.files]); });
   // Клавиши - одна таблица в ядре (core/strip.js KEYS, она же в справке); здесь только что делает каждое действие

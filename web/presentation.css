@@ -1,0 +1,69 @@
+/*
+  Подача тем FormatBox (П-705): у «Ретро 95», «Макинтоша 84», «Терминала», «Зимней ночи» и фирменной MechtaFork
+  не только цвета, но и кнопки, рамки, шрифты. data-style на <html> ставит theme.js; обычная подача (modern) - стекло.
+  Образец - подачи Компилятора Хаба и Paint Pro. Цвета ретро здесь постоянные (серое 95-го, чёрно-белое Мака) - закон
+  читаемости (tests/web/themes10.spec.js) проверяет и их.
+*/
+
+/* ── общее для ретро: прямые углы, без свечений и переходов ── */
+html[data-style="win95"] *, html[data-style="mac84"] *, html[data-style="crt"] * { transition: none !important; }
+html:is([data-style="win95"], [data-style="mac84"], [data-style="crt"]) :is(button, select, input, textarea, .glass, .surface, .pop, dialog, .mode, .tcard, .mode-art, .tprev, .job, .kind-card, .tool-card, .hero-drop, .home-side, .tabs, .dd-btn, .ed-hbar, .ed-hthumb, .mode-badge, .mode-ic) { border-radius: 0 !important; }
+html:is([data-style="win95"], [data-style="mac84"], [data-style="crt"]) :is(.glass, .surface, .pop) { backdrop-filter: none; -webkit-backdrop-filter: none; }
+html:is([data-style="win95"], [data-style="mac84"], [data-style="crt"]) #menu .mode:hover { transform: none; }
+
+/* ── Windows 95: серое окно, объёмные кнопки (свет сверху-слева), синие заголовки, вдавленные поля ── */
+html[data-style="win95"] { --up: inset -1px -1px #000000, inset 1px 1px #ffffff, inset -2px -2px #808080, inset 2px 2px #dfdfdf;
+  --down: inset -1px -1px #ffffff, inset 1px 1px #000000, inset -2px -2px #dfdfdf, inset 2px 2px #808080; }
+html[data-style="win95"] body { background: #008080; }
+html[data-style="win95"] :is(.glass, .surface, .pop, dialog) { background: #c0c0c0; border: 0; box-shadow: var(--up), 2px 2px 0 rgba(0, 0, 0, 0.4); }
+html[data-style="win95"] :is(button, .dd-btn):not(.tcard):not(.mode):not(.kind-card):not(.tool-card) { background: #c0c0c0; color: #000000; border: 0; box-shadow: var(--up); }
+html[data-style="win95"] button:hover:not(:disabled) { background: #c0c0c0; filter: none; }
+html[data-style="win95"] button:active:not(:disabled) { box-shadow: var(--down); }
+html[data-style="win95"] button.primary { color: #000080; font-weight: 700; box-shadow: var(--up), inset 0 0 0 3px #000000; }
+html[data-style="win95"] :is(input:not([type="checkbox"]):not([type="range"]), textarea) { background: #ffffff; color: #000000; border: 0; box-shadow: var(--down); }
+html[data-style="win95"] :is(.mode, .tcard, .kind-card, .tool-card, .job, .home-side, .hero-drop) { background: #c0c0c0; border: 0; box-shadow: var(--up); color: #000000; }
+html[data-style="win95"] :is(.mode, .tcard, .kind-card, .tool-card):hover { background: #dfdfdf; }
+html[data-style="win95"] .tcard[aria-selected="true"], html[data-style="win95"] #menu .mode.over { box-shadow: var(--down); background: #dfdfdf; }
+html[data-style="win95"] .tabs { background: #c0c0c0; box-shadow: var(--down); border: 0; }
+html[data-style="win95"] .tabs button[aria-selected="true"] { background: #000080; color: #ffffff; box-shadow: var(--down); }
+html[data-style="win95"] :is(.mode-badge, #menu .mode .mode-ic) { background: #000080; color: #ffffff; }
+html[data-style="win95"] .top { background: #c0c0c0; }
+html[data-style="win95"] .top .brand { background: #000080; color: #ffffff; box-shadow: none; }
+html[data-style="win95"] .ed-hbar { background: repeating-conic-gradient(#c0c0c0 0 25%, #ffffff 0 50%) 0 0 / 2px 2px; box-shadow: var(--down); }
+html[data-style="win95"] .ed-hthumb { background: #c0c0c0 !important; box-shadow: var(--up); }
+html[data-style="win95"] .ed-hh::after, html[data-style="win95"] .ed-hgrip { background: #808080; }
+
+/* ── Макинтош 1984: чёрное на белом, рамки 1 px, тень-ступенька у кнопок, полосатые заголовки ── */
+html[data-style="mac84"] body { background: #ffffff repeating-conic-gradient(#000000 0 25%, #ffffff 0 50%) 0 0 / 2px 2px; }
+html[data-style="mac84"] :is(.glass, .surface, .pop, dialog) { background: #ffffff; border: 1px solid #000000; box-shadow: 2px 2px 0 #000000; }
+html[data-style="mac84"] :is(button, .dd-btn):not(.tcard):not(.mode):not(.kind-card):not(.tool-card) { background: #ffffff; color: #000000; border: 1px solid #000000; box-shadow: 2px 2px 0 #000000; }
+html[data-style="mac84"] button:hover:not(:disabled) { background: #ffffff; filter: none; }
+html[data-style="mac84"] button:active:not(:disabled) { background: #000000; color: #ffffff; box-shadow: none; }
+html[data-style="mac84"] button.primary, html[data-style="mac84"] .tabs button[aria-selected="true"] { background: #000000; color: #ffffff; font-weight: 700; }
+html[data-style="mac84"] :is(.mode, .tcard, .kind-card, .tool-card, .job, .home-side, .hero-drop) { background: #ffffff; border: 1px solid #000000; color: #000000; }
+html[data-style="mac84"] .tcard[aria-selected="true"], html[data-style="mac84"] #menu .mode:hover { box-shadow: 3px 3px 0 #000000; }
+html[data-style="mac84"] :is(.mode-badge, #menu .mode .mode-ic) { background: #000000; color: #ffffff; }
+html[data-style="mac84"] .mode-art { background: #ffffff; border-color: #000000; }
+html[data-style="mac84"] .ed-hbar { background: #ffffff repeating-conic-gradient(#000000 0 25%, #ffffff 0 50%) 0 0 / 2px 2px; box-shadow: inset 0 0 0 1px #000000; }
+html[data-style="mac84"] .ed-hthumb { background: #ffffff !important; border: 1px solid #000000; box-shadow: none; }
+html[data-style="mac84"] .ed-hh::after, html[data-style="mac84"] .ed-hgrip { background: #000000; }
+
+/* ── Терминал: всё моноширинное, кнопки рамкой, свечение букв ── */
+html[data-style="crt"] body, html[data-style="crt"] :is(button, select, input, textarea) { font-family: "Cascadia Mono", Consolas, "Lucida Console", monospace; }
+html[data-style="crt"] body { text-shadow: 0 0 3px rgb(var(--accent-rgb) / 0.35); }
+html[data-style="crt"] :is(button, .dd-btn):not(.primary):not(.tcard):not(.mode):not([aria-selected="true"]) { background: transparent; border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent); }
+html[data-style="crt"] button.primary { text-shadow: none; }
+html[data-style="crt"] .tabs button[aria-selected="true"] { box-shadow: inset 0 -2px var(--accent); }
+
+/* ── Зимняя ночь: мягкое свечение акцента у главной кнопки и выбранного режима ── */
+html[data-style="winter"] button.primary { box-shadow: 0 0 16px rgb(var(--accent-rgb) / 0.45); }
+html[data-style="winter"] .tabs button[aria-selected="true"] { box-shadow: 0 0 12px rgb(var(--accent-rgb) / 0.3); }
+
+/* ── MechtaFork: шрифт сайта Onest (через --font), заголовки - Unbounded ── */
+html[data-style="brand"] :is(.menu-brand h1, .mode-names b, .top .brand b) { font-family: "Unbounded", var(--font); font-weight: 600; letter-spacing: 0.005em; }
+
+/* выбранная вкладка, нажатая кнопка-переключатель - вдавлены (95-й) или чёрные (Мак) */
+html:is([data-style="win95"], [data-style="mac84"], [data-style="crt"]) .ph-tabs { border-radius: 0 !important; }
+html[data-style="win95"] :is(button[aria-selected="true"], button[aria-pressed="true"], button.on):not(.tcard):not(.mode) { box-shadow: var(--down); background: #dfdfdf; }
+html[data-style="win95"] .tabs button[aria-selected="true"] { background: #000080; color: #ffffff; }
+html[data-style="mac84"] :is(button[aria-selected="true"], button[aria-pressed="true"], button.on):not(.tcard):not(.mode) { background: #000000; color: #ffffff; }

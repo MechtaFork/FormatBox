@@ -19,7 +19,7 @@ export function createMenuScene(canvas, { manual = false, reduced = false, cardE
   function readColors() {
     const css = getComputedStyle(document.documentElement);
     const v = (n) => css.getPropertyValue(n).trim();
-    colors = { text: v('--text'), dim: v('--text-dim'), accent: v('--accent'), accent2: v('--accent-2'), base: v('--app-base'), glass: v('--glass-bg-strong'), border: v('--glass-border'), light: document.documentElement.dataset.theme === 'light' };
+    colors = { text: v('--text'), dim: v('--text-dim'), accent: v('--accent'), accent2: v('--accent-2'), base: v('--app-base'), glass: v('--glass-bg-strong'), border: v('--glass-border'), light: document.documentElement.classList.contains('theme-light') };
   }
 
   // Где что: лента по всей ширине под карточкой меню, коробка посередине

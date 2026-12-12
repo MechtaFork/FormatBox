@@ -2,7 +2,7 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; min-height: 100%; }
 body {
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  font-size: 14px; line-height: 1.45; font-family: var(--font, system-ui, sans-serif);
   color: var(--text);
   background: var(--app-bg);
   background-color: var(--app-base);
@@ -18,7 +18,7 @@ body {
   border-radius: 14px;
 }
 button, select, input, textarea {
-  font: inherit; color: var(--text);
+  font: inherit; font-family: inherit; color: var(--text);
   background-color: var(--glass-bg-strong);
   border: 1px solid var(--glass-border);
   border-radius: 9px; padding: 6px 11px; min-height: 32px;
@@ -29,9 +29,9 @@ select, input:not([type="checkbox"]):not([type="range"]) { height: 34px; line-he
 select {
   -webkit-appearance: none; appearance: none; padding-right: 48px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23f4f4f8' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: right 22px center; background-size: 12px 8px;
+  background-repeat: no-repeat; background-position: right 14px center; background-size: 12px 8px;
 }
-:root[data-theme="light"] select {
+:root.theme-light select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231b2030' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 select option { color: #1b2030; background: #fff; }
@@ -109,11 +109,8 @@ label.stack { display: flex; flex-direction: column; gap: 6px; }
 label.stack input:not([type="number"]) { width: 100%; }
 dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
 
-/* Светлая тема: стекло почти белое, текст тёмный - контраст выше */
-:root[data-theme="light"] .job { background: rgba(255, 255, 255, 0.6); }
-:root[data-theme="light"] { --success: #08694f; --danger: #b42318; }
-/* Тёплая: белый на охре давал контраст 2.8 - на основной кнопке тёмный текст (закон читаемости) */
-:root[data-theme="warm"] { --on-accent: #1d1610; }
+/* Светлая тема (П-705: признак .theme-light ставит theme.js по списку тем, а не имя темы) */
+:root.theme-light .job { background: rgba(255, 255, 255, 0.6); }
 
 /* Узкое окно: одна колонка, кнопки переносятся */
 @media (max-width: 760px) {
@@ -205,25 +202,11 @@ kbd { font: 600 12.5px/1 ui-monospace, Consolas, monospace; padding: 4px 7px; bo
   .help-toc { padding-left: 20px; }
 }
 
-/* Кнопки стартового экрана: белый текст на градиенте темы давал 3,2 (Стекло) и 4,2 (Строгая) - там градиент темнее,
-   контраст >= 4,5 (закон menu.spec «стартовый экран и справка читаются») */
-:root:not([data-theme]) .menu-screen { --menu-grad: linear-gradient(135deg, #3d6fd6 0%, #7b44d6 100%); }
-:root[data-theme="formal"] .menu-screen { --menu-grad: linear-gradient(135deg, #3f689c 0%, #4f6b90 100%); }
-.menu-screen button.primary, .menu-screen .seg button[aria-pressed="true"] { background: var(--menu-grad, var(--accent-grad)); }
-:root[data-theme="warm"] .menu-screen { --menu-grad: linear-gradient(135deg, #e09a4a 0%, #d88048 100%); }
+/* Кнопки стартового экрана - градиент темы; текст на нём (--on-accent) выгрузка тем подбирает с контрастом >= 4,5 */
+.menu-screen button.primary, .menu-screen .seg button[aria-pressed="true"] { background: var(--accent-grad); }
 /* второстепенный текст на карточке меню - сплошным цветом текста (полупрозрачный давал 3,8) */
 .menu-card .dim { color: var(--text); }
 
-/* Светлая тема: за стартовым экраном мягкие цветные пятна в её цветах (как у «Стекла», но светлее), не плоский серый (главная 18.11) */
-:root[data-theme="light"] .menu-screen {
-  background:
-    radial-gradient(70% 55% at 10% -5%, rgba(122, 102, 255, 0.30), transparent 62%),
-    radial-gradient(60% 50% at 96% 6%, rgba(255, 120, 190, 0.24), transparent 58%),
-    radial-gradient(60% 65% at 88% 108%, rgba(60, 180, 255, 0.26), transparent 62%),
-    radial-gradient(50% 50% at 4% 104%, rgba(80, 220, 170, 0.22), transparent 62%),
-    linear-gradient(160deg, #f3f5fb 0%, #e9edf6 55%, #e3e8f2 100%);
-  background-color: var(--app-base); background-attachment: fixed;
-}
 
 
 /* =================== Новый вид 18.11: как у сайтов-конвертеров =================== */
@@ -243,7 +226,7 @@ body { gap: 14px; padding: 14px; }
 /* свои списки: кнопка со стрелкой с воздухом (web-native-arrows) */
 .dd { position: relative; display: inline-flex; }
 .dd.focus .dd-btn { outline: 2px solid var(--accent); outline-offset: 2px; }
-.dd-btn, .fmt-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 14px; height: 34px; padding: 0 22px 0 12px; text-align: left; white-space: nowrap; }
+.dd-btn, .fmt-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; height: 34px; padding: 0 14px 0 12px; text-align: left; white-space: nowrap; }
 .dd-btn .chev, .fmt-btn .chev { flex: none; opacity: 0.8; }
 .dd-btn .v { overflow: hidden; text-overflow: ellipsis; }
 .pop { position: fixed; z-index: 90; background: var(--app-base); border: 1px solid var(--glass-border-strong); border-radius: 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); }
@@ -401,9 +384,9 @@ body { gap: 14px; padding: 14px; }
 .ed-playhead { position: absolute; top: 10px; bottom: 16px; width: 2px; background: #ff4d6d; pointer-events: none; box-shadow: 0 0 6px rgba(255, 77, 109, 0.6); }
 
 /* светлая тема: поверхности светлее, рамки заметнее */
-:root[data-theme="light"] .hero-drop, :root[data-theme="light"] .drop { background: rgba(255, 255, 255, 0.55); }
-:root[data-theme="light"] .pop { box-shadow: 0 18px 50px rgba(30, 40, 70, 0.22); }
-:root[data-theme="light"] .tool-card { background: rgba(255, 255, 255, 0.7); }
+:root.theme-light .hero-drop, :root.theme-light .drop { background: rgba(255, 255, 255, 0.55); }
+:root.theme-light .pop { box-shadow: 0 18px 50px rgba(30, 40, 70, 0.22); }
+:root.theme-light .tool-card { background: rgba(255, 255, 255, 0.7); }
 
 @media (min-width: 1500px) and (min-height: 880px) {
   .menu-card.surface { width: 1180px; padding: 34px 40px 32px; }
@@ -506,7 +489,7 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .nowrap { white-space: nowrap; display: inline-flex; align-items: center; gap: 10px; }
 
 /* 10. Светлая тема: поля светлее панели, рамка заметная */
-:root[data-theme="light"] input:not([type="checkbox"]):not([type="range"]), :root[data-theme="light"] textarea, :root[data-theme="light"] .dd-btn, :root[data-theme="light"] .fmt-search {
+:root.theme-light input:not([type="checkbox"]):not([type="range"]), :root.theme-light textarea, :root.theme-light .dd-btn, :root.theme-light .fmt-search {
   background-color: #ffffff; border-color: rgba(27, 32, 48, 0.3);
 }
 
@@ -603,7 +586,7 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 /* Видеоредактор, этап 7в: окно стикеров над кнопкой «+ Стикер» */
 /* как .pop (свой класс: законы и закрытие списков ищут .pop) */
 .ed-stickers { position: fixed; z-index: 90; width: 340px; padding: 12px 14px; background: var(--app-base); border: 1px solid var(--glass-border-strong); border-radius: 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); }
-:root[data-theme="light"] .ed-stickers { box-shadow: 0 18px 50px rgba(30, 40, 70, 0.22); }
+:root.theme-light .ed-stickers { box-shadow: 0 18px 50px rgba(30, 40, 70, 0.22); }
 .ed-stickers .ed-sub { margin: 0 0 8px; }
 .ed-stk-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 8px; }
 .ed-stk { display: grid; place-items: center; padding: 4px; margin: 0; aspect-ratio: 1; border-radius: 10px; }
@@ -618,7 +601,7 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .ed-note { font-size: 12px; margin: 4px 0 0; }
 /* этап 10: окно настроек экспорта над кнопкой */
 .ed-exportbox { position: fixed; z-index: 90; width: 330px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; background: var(--app-base); border: 1px solid var(--glass-border-strong); border-radius: 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); }
-:root[data-theme="light"] .ed-exportbox { box-shadow: 0 18px 50px rgba(30, 40, 70, 0.22); }
+:root.theme-light .ed-exportbox { box-shadow: 0 18px 50px rgba(30, 40, 70, 0.22); }
 .ed-exportbox .ed-sub { margin: 0; padding: 0; border: 0; }
 .ed-exportbox p { margin: 0; font-size: 12.5px; }
 
@@ -738,7 +721,7 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .ph-ai-job button { min-height: 30px; padding: 2px 12px; }
 /* полосы прокрутки в цвет темы: системные белые со стрелками резали тёмные темы (свойства фоторедактора в ПК-версии) */
 :root { color-scheme: dark; }
-:root[data-theme="light"] { color-scheme: light; }
+:root.theme-light { color-scheme: light; }
 * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 28%, transparent) transparent; }
 /* ход скачивания модели: заметная полоса в цвет темы, а не серая системная */
 .ph-ai-job progress { -webkit-appearance: none; appearance: none; border: 0; border-radius: 4px; overflow: hidden; background: var(--glass-bg-strong); }

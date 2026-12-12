@@ -205,6 +205,60 @@ export function syncSelect(sel) {
   btn.disabled = sel.disabled;
 }
 
+// ---------- выбор темы (П-705): карточки с мини-окном FormatBox в цветах темы ----------
+// themes - список AppTheme.THEMES, value - текущая, lang - 'ru'|'en'; onPick(id). fx - эффекты включены (или null, если
+// у темы их нет), onFx(on). Карточка - кнопка role=option; превью рисуется цветами темы (sw: основа, текст, акцент).
+const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+export function themePreview(th) {
+  const [bg, text, accent] = th.sw;
+  return `<span class="tprev" data-style="${th.style}" style="--pb:${bg};--pt:${text};--pa:${accent}" aria-hidden="true">`
+    + '<span class="tp-bar"><i></i><b></b><u></u></span>'
+    + '<span class="tp-body"><span class="tp-view"><em></em></span><span class="tp-side"><u></u><u></u><u></u></span></span>'
+    + '<span class="tp-track"><s></s><s></s></span></span>';
+}
+export function themeSwatch(th) {
+  const [bg, text, accent] = th.sw;
+  return `<span class="tsw" style="--pb:${bg};--pt:${text};--pa:${accent}" aria-hidden="true"></span>`;
+}
+export function openThemePicker(anchor, { themes, value, lang, onPick, fx, onFx, t }) {
+  if (openPop?.anchor === anchor) { closePopups(); return null; }
+  closePopups();
+  const pop = document.createElement('div');
+  pop.className = 'theme-pop pop surface';
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-label', t('theme.title'));
+  const cards = themes.map((th) => {
+    const name = lang === 'en' ? th.en : th.name, note = lang === 'en' ? th.noteEn : th.note;
+    return `<button type="button" class="tcard" role="option" data-theme-id="${th.id}" aria-selected="${th.id === value}" title="${esc(note)}">`
+      + `${themePreview(th)}<span class="tc-text"><b>${esc(name)}</b><small>${esc(note)}</small></span><span class="tc-check" aria-hidden="true">✓</span></button>`;
+  }).join('');
+  pop.innerHTML = `<div class="tp-head"><b>${esc(t('theme.title'))}</b><span class="dim">${esc(t('theme.hint'))}</span></div>`
+    + `<div class="tgrid" role="listbox" aria-label="${esc(t('theme.title'))}">${cards}</div>`
+    + (fx === null ? '' : `<label class="tp-fx"><input type="checkbox"${fx ? ' checked' : ''}> <span>${esc(t('theme.fx'))}</span></label>`);
+  for (const b of pop.querySelectorAll('.tcard')) {
+    b.addEventListener('click', () => {
+      for (const o of pop.querySelectorAll('.tcard')) o.setAttribute('aria-selected', String(o === b));
+      onPick(b.dataset.themeId);
+    });
+  }
+  pop.querySelector('.tp-fx input')?.addEventListener('change', (e) => onFx?.(e.target.checked));
+  // стрелки по сетке карточек
+  pop.addEventListener('keydown', (e) => {
+    const list = [...pop.querySelectorAll('.tcard')], i = list.indexOf(document.activeElement);
+    if (i < 0) return;
+    const cols = Math.max(1, Math.round(pop.querySelector('.tgrid').offsetWidth / list[0].offsetWidth));
+    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    list[Math.max(0, Math.min(list.length - 1, i + step))].focus();
+  });
+  anchor.setAttribute('aria-expanded', 'true');
+  place(pop, anchor, 300);
+  openPop = { pop, anchor };
+  (pop.querySelector('.tcard[aria-selected="true"]') || pop.querySelector('.tcard')).focus({ preventScroll: true });
+  return pop;
+}
+
 export function enhanceAll(root) {
   for (const s of root.querySelectorAll('select')) enhanceSelect(s);
 }

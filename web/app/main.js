@@ -9,14 +9,18 @@ import { runJob, runText3d, defaultTarget, releaseJob } from './run.js';
 import { renderPanel } from './panel.js';
 import { createMenuScene } from './menu.js';
 import { renderHelp } from './help.js';
-import { openFormatPicker, formatButton, enhanceSelect, enhanceAll, syncSelect, closePopups, KIND_COLOR } from './picker.js';
+import { openFormatPicker, formatButton, enhanceSelect, enhanceAll, syncSelect, closePopups, KIND_COLOR, openThemePicker, themeSwatch } from './picker.js';
 import { allTargets, allSources, targetFor, popularPairs, kindsOverview } from '../core/catalog.js';
 import { renderTools, ACCEPT as KIND_ACCEPT } from './tools.js';
 import { createEditor } from './editor.js';
 import { createPhoto } from './photo.js';
 
 const $ = (sel) => document.querySelector(sel);
-const THEMES = ['glass', 'formal', 'light', 'night', 'warm'];
+// 10 тем (П-705): список, перенос старых имён и эффекты - web/theme.js (AppTheme), цвета - web/themes.css
+const AT = globalThis.AppTheme;
+const VIEWS = ['convert', 'editor', 'photo', 'tools'];
+// дыры в слое эффектов: снег, иней и развёртка не ложатся на просмотр видео, холст фото и дорожки
+const FX_HOLES = ['.ed-screen', '.ed-scroll', '#photoRoot canvas', '.tprev'];
 const params = new URLSearchParams(location.search);
 const store = {
   get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
@@ -39,15 +43,13 @@ function applyI18n() {
   document.documentElement.lang = getLang();
   for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
   for (const el of document.querySelectorAll('[data-i18n-title]')) { el.title = t(el.dataset.i18nTitle); el.setAttribute('aria-label', el.title); }
-  const sel = $('#themeSel');
-  const cur = sel.value || store.get('fb.theme', 'glass');
-  sel.innerHTML = THEMES.map((th) => `<option value="${th}">${t(`theme.${th}`)}</option>`).join('');
-  sel.value = THEMES.includes(cur) ? cur : 'glass';
-  const mt = $('#menuTheme');
-  mt.innerHTML = sel.innerHTML;
-  mt.value = sel.value;
+  const cur = AT.current(document.documentElement);
+  const opts = AT.THEMES.map((th) => `<option value="${th.id}">${AT.label(th.id, getLang()).name}</option>`).join('');
+  for (const id of ['#themeSel', '#menuTheme']) { $(id).innerHTML = opts; $(id).value = cur; }
+  renderThemeButtons();
   for (const b of document.querySelectorAll('#menu .seg button')) b.setAttribute('aria-pressed', String(b.dataset.lang === getLang()));
-  for (const id of ['#themeSel', '#menuTheme', '#langSel']) enhanceSelect($(id));
+  enhanceSelect($('#langSel'));
+  renderModeHead();
   if ($('#helpDlg').open) renderHelp($('#helpDlg'), getLang(), t);
   renderWanted();
   renderPopular();
@@ -59,15 +61,62 @@ function applyI18n() {
 }
 
 function setTheme(th) {
-  if (th === 'glass') delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = th;
-  store.set('fb.theme', th);
-  $('#themeSel').value = th;
-  $('#menuTheme').value = th;
-  syncSelect($('#themeSel'));
-  syncSelect($('#menuTheme'));
+  const id = AT.apply(document.documentElement, th, AT.storage());
+  $('#themeSel').value = id;
+  $('#menuTheme').value = id;
+  renderThemeButtons();
   app.menu?.retheme();
   app.editor?.draw();
+  refreshFx();
+}
+
+// Кнопка темы: мини-значок в цветах темы + название; щелчок - карточки всех 10 тем
+function renderThemeButtons() {
+  const th = AT.find(AT.current(document.documentElement));
+  const name = AT.label(th.id, getLang()).name;
+  for (const id of ['#themeBtn', '#menuThemeBtn']) {
+    const b = $(id);
+    if (!b) continue;
+    b.innerHTML = `${themeSwatch(th)}<span class="v">${name}</span><svg class="chev" width="12" height="8" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    b.dataset.themeId = th.id;
+  }
+}
+
+function openThemes(btn) {
+  const cur = AT.find(AT.current(document.documentElement));
+  openThemePicker(btn, {
+    themes: AT.THEMES, value: cur.id, lang: getLang(), t,
+    fx: AT.THEMES.some((x) => x.fx.length) ? AT.fxEnabled(AT.storage()) : null,
+    onPick: (id) => setTheme(id),
+    onFx: (on) => { AT.setFxEnabled(AT.storage(), on); refreshFx(); },
+  });
+}
+
+// Слой эффектов темы (снег, иней, развёртка) с дырами над рабочими областями
+let fxPending = false;
+function refreshFx() {
+  if (fxPending) return;
+  fxPending = true;
+  requestAnimationFrame(() => { fxPending = false; AT.applyFx(document, AT.storage(), FX_HOLES); });
+}
+
+// Шапка режима: значок и название режима, строка о нём; заголовок окна - тоже по режиму
+function renderModeHead() {
+  const v = app.view;
+  const head = document.querySelector('header.top');
+  if (!head) return;
+  head.dataset.mode = v;
+  $('#modeName').textContent = t(`mode.${v}`);
+  $('#modeSub').textContent = t(`mode.${v}.sub`);
+  const ic = document.querySelector(`#menu .mode[data-mode="${v}"] .mode-ic svg`);
+  $('#modeBadge').innerHTML = ic ? ic.outerHTML : '';
+  for (const b of document.querySelectorAll('.mode-switch [data-view]')) {
+    const s = document.querySelector(`#menu .mode[data-mode="${b.dataset.view}"] .mode-ic svg`);
+    const box = b.querySelector('.ms-ic');
+    if (s && box && !box.firstChild) box.innerHTML = s.outerHTML;
+    b.title = t(`mode.${b.dataset.view}`);
+  }
+  document.title = $('#menu').hidden ? `${t(`mode.${v}`)} - FormatBox` : 'FormatBox';
 }
 
 function setLanguage(code) {
@@ -85,6 +134,8 @@ export function openMenu() {
   document.body.classList.add('menu-open');
   app.menu.start();
   $('#menuStart').focus({ focusVisible: false, preventScroll: true });   // фокус для клавиатуры, без рамки и без прокрутки к карточке
+  renderModeHead();
+  refreshFx();
 }
 
 export function closeMenu(view) {
@@ -94,6 +145,8 @@ export function closeMenu(view) {
   m.hidden = true;
   document.body.classList.remove('menu-open');
   app.menu.stop();
+  renderModeHead();
+  refreshFx();
 }
 
 function openHelp() {
@@ -478,6 +531,8 @@ export function setView(v) {
   if (v === 'editor') app.editor?.show();
   else app.editor?.hide();
   if (v === 'photo') app.photo?.show();
+  renderModeHead();
+  refreshFx();
 }
 
 function toolCtx() {
@@ -534,6 +589,25 @@ function wire() {
   $('#menuPhoto').addEventListener('click', () => closeMenu('photo'));
   $('#themeSel').addEventListener('change', (e) => setTheme(e.target.value));
   $('#menuTheme').addEventListener('change', (e) => setTheme(e.target.value));
+  for (const id of ['#themeBtn', '#menuThemeBtn']) $(id).addEventListener('click', (e) => openThemes(e.currentTarget));
+  // карточка режима - ещё и место для файлов: видео на «Видеоредактор» сразу ложится на дорожку, фото - в фоторедактор
+  for (const card of document.querySelectorAll('#menu .mode')) {
+    card.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); card.classList.add('over'); });
+    card.addEventListener('dragleave', () => card.classList.remove('over'));
+    card.addEventListener('drop', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      card.classList.remove('over');
+      const files = [...(e.dataTransfer?.files || [])];
+      const mode = card.dataset.mode;
+      closeMenu(mode);
+      if (!files.length) return;
+      if (mode === 'editor') app.editor.addFiles(files);
+      else if (mode === 'photo') app.photo.openFile(files[0]);
+      else addFiles(files);
+    });
+  }
+  new ResizeObserver(() => refreshFx()).observe(document.body);
+  addEventListener('scroll', () => refreshFx(), { passive: true, capture: true });
   $('#langSel').addEventListener('change', (e) => setLanguage(e.target.value));
   for (const b of document.querySelectorAll('#menu .seg button')) b.addEventListener('click', () => setLanguage(b.dataset.lang));
   $('#menuStart').addEventListener('click', () => closeMenu('convert'));
@@ -573,9 +647,8 @@ async function boot() {
   app.caps = { avif: document.createElement('canvas').toDataURL('image/avif').startsWith('data:image/avif') };
   setLang(store.get('fb.lang', guessLang(navigator.languages)));
   $('#langSel').value = getLang();
-  const th = store.get('fb.theme', 'glass');
-  $('#themeSel').value = th;
-  setTheme(THEMES.includes(th) ? th : 'glass');
+  // тему уже поставил theme.js до первой отрисовки (и перенёс старое имя); здесь - только подписи и эффекты
+  refreshFx();
   app.queue = createQueue({
     concurrency: 1,
     run: (job, ctl) => {
