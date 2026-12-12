@@ -70,21 +70,30 @@ test('ПК, фото ИИ: первое включение «Убрать фон
   const { app, page, errors, work } = await start(env);
   try {
     expect((await E(page, () => window.formatboxApp.photo.aiPref)).cut).toBe('ai');      // ИИ - вид по умолчанию на ПК
+    // фото с фоном-переходом (светлый -> тёмный): простой вырез по краю низ оставляет, нейросеть убирает
+    const g = new Uint8Array(160 * 120 * 4);
+    for (let y = 0; y < 120; y++) for (let x = 0; x < 160; x++) { const v = Math.round(245 - (y / 120) * 140); g.set((x - 80) ** 2 + (y - 60) ** 2 < 36 ** 2 ? [200, 40, 40, 255] : [v, v, v + 5, 255], (y * 160 + x) * 4); }
+    fs.writeFileSync(path.join(work, 'grad.png'), encodePng({ width: 160, height: 120, data: g }));
+    await page.setInputFiles('#phFile', [path.join(work, 'grad.png')]);
+    await page.waitForFunction(() => document.querySelector('#photoRoot').dataset.loaded === 'grad.png');
     await cutoutOn(page);
     await expect(page.locator('#phAiJob')).toBeVisible();
     await expect(page.locator('#phAiText')).toContainText('вырез фона (быстро)');
     await page.waitForFunction(() => document.querySelector('#phAiBar').value > 0.05);
-    await page.waitForFunction(() => document.querySelector('#photoRoot').dataset.aiMask === 'u2netp|160x120' || document.querySelector('#photoRoot').dataset.aiError, null, { timeout: 120000 });
-    expect(await ds(page, 'aiError')).toBe('');
-    await expect(page.locator('#phAiJob')).toBeHidden();
-    expect(fs.readdirSync(aiDir).sort()).toEqual(['u2netp.onnx', 'u2netp.onnx.ok']);
+    // «Экспорт» посреди скачивания: сохранение ждёт модель и маску нейросети, а не берёт простую
     await E(page, () => window.formatboxApp.photo.setTab('export'));
     await page.locator('#phFormat').selectOption('png');
+    expect(await ds(page, 'aiMask')).toBe('');
     await page.click('#phExport');
-    await page.waitForFunction(() => document.querySelector('#photoRoot').dataset.exported);
-    const out = decodePng(fs.readFileSync(path.join(work, fs.readdirSync(work).find((f) => f !== 'disc.png'))));
+    await page.waitForFunction(() => document.querySelector('#photoRoot').dataset.exported || document.querySelector('#photoRoot').dataset.aiError, null, { timeout: 120000 });
+    expect(await ds(page, 'aiError')).toBe('');
+    expect(await ds(page, 'aiMask')).toBe('u2netp|160x120');
+    await expect(page.locator('#phAiJob')).toBeHidden();
+    expect(fs.readdirSync(aiDir).sort()).toEqual(['u2netp.onnx', 'u2netp.onnx.ok']);
+    const out = decodePng(fs.readFileSync(path.join(work, fs.readdirSync(work).find((f) => f.startsWith('grad-')))));
     expect(out.data[(60 * 160 + 80) * 4 + 3]).toBeGreaterThan(240);   // круг на месте
     expect(out.data[(4 * 160 + 4) * 4 + 3]).toBeLessThan(15);         // фон прозрачный
+    expect(out.data[(110 * 160 + 5) * 4 + 3]).toBeLessThan(15);       // и тёмный низ фона - убран нейросетью
     expect(errors).toEqual([]);
   } finally { await app.close(); }
   srv.close();
