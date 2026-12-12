@@ -13,6 +13,7 @@ import { cleanKf, propsOf } from './keys.js';
 import { cleanLuts, cleanClipColor } from './color.js';
 import { cleanEffects } from './effects.js';
 import { cleanSound, cleanBeats } from './audiofx.js';
+import { ASPECTS as CANVAS_ASPECTS, frameSize as canvasFrameSize, setAspect as canvasSetAspect, setBg, cleanSize } from './canvas.js';
 import { FONTS as TEXT_FONTS, cleanStyle, TEXT_STYLE, TEMPLATES } from './text.js';
 import { TRANSITIONS as TR_LIST, normalize as normTrans } from './transitions.js';
 
@@ -22,7 +23,8 @@ export const IMAGE_MAX = 600;          // картинку можно растя
 export const SPEEDS = [0.25, 4];
 export const TRANSITIONS = TR_LIST;        // этап 7: 24 перехода xfade (core/transitions.js)
 export const TRANS_MAX = 2;
-export const ASPECTS = { '16:9': [1280, 720], '9:16': [720, 1280], '1:1': [1080, 1080] };
+export const ASPECTS = CANVAS_ASPECTS;     // этап 9: 16:9, 9:16, 1:1, 4:5, 21:9 и свой размер (core/canvas.js)
+export const frameSize = canvasFrameSize;
 export const TEXT_POS = ['top', 'center', 'bottom'];
 export const FONTS = TEXT_FONTS;           // этап 6: 8 шрифтов (core/text.js)
 
@@ -192,8 +194,8 @@ export function splitAt(p, t) {
   return Math.abs(videoDuration(q) - videoDuration(p)) > 1e-6 ? p : q;
 }
 
-export function setAspect(p, aspect) {
-  return ASPECTS[aspect] ? { ...p, aspect } : p;
+export function setAspect(p, aspect, size) {
+  return canvasSetAspect(p, aspect, size);
 }
 
 // ---------- звук ----------
@@ -323,7 +325,7 @@ export function redo(h) {
 // Файлы в проект не входят (только имена и длины): при открытии их надо добавить заново, клип узнаётся по имени
 export function saveProject(p) {
   const strip = (x) => { const { src, ...rest } = x; return rest; };
-  return JSON.stringify({ app: 'FormatBox', kind: 'video-project', ...p, video: p.video.map(strip), overlay: (p.overlay || []).map(strip), audio: p.audio.map(strip) });
+  return JSON.stringify({ app: 'FormatBox', kind: 'video-project', ...p, video: p.video.map(strip), overlay: (p.overlay || []).map(strip), audio: p.audio.map(strip), ...(p.bg ? { bg: strip(p.bg) } : {}) });
 }
 
 // Открыть проект v1 или v2. Каждое значение проходит через те же правки, что и в окне (границы, замок снимается на
@@ -334,6 +336,9 @@ export function loadProject(json) {
   if (!d || d.kind !== 'video-project' || (d.v !== 1 && d.v !== 2) || !Array.isArray(d.video) || !Array.isArray(d.audio) || !Array.isArray(d.text)) throw new Error('bad-project');
   if (d.v === 2 && (!Array.isArray(d.tracks) || !Array.isArray(d.overlay))) throw new Error('bad-project');
   let p = newProject(d.aspect);
+  // этап 9: свой размер кадра и фон (картинка фона - без файла, как клипы: её выбирают заново или она уже есть)
+  if (d.aspect === 'custom' && cleanSize(d.size)) p = canvasSetAspect(p, 'custom', d.size);
+  if (d.bg) p = setBg(p, { ...d.bg, src: null });
   // этап 5: LUT проекта - до клипов (клипы ссылаются на них)
   const luts = cleanLuts(d.luts);
   if (Object.keys(luts).length) p = { ...p, luts };
@@ -428,10 +433,10 @@ function fxOf(c, overlay = false) {
 
 // Клипы без файла (после открытия проекта): им надо подставить файл с тем же именем
 export function missingSources(p) {
-  return [...new Set([...p.video, ...(p.overlay || []), ...p.audio].filter((x) => !x.src).map((x) => x.name))];
+  return [...new Set([...p.video, ...(p.overlay || []), ...p.audio, ...(p.bg?.kind === 'image' ? [p.bg] : [])].filter((x) => !x.src).map((x) => x.name))];
 }
 
 export function attachSource(p, name, src) {
   const fix = (x) => (!x.src && x.name === name ? { ...x, src } : x);
-  return { ...p, video: p.video.map(fix), overlay: (p.overlay || []).map(fix), audio: p.audio.map(fix) };
+  return { ...p, video: p.video.map(fix), overlay: (p.overlay || []).map(fix), audio: p.audio.map(fix), ...(p.bg?.kind === 'image' ? { bg: fix(p.bg) } : {}) };
 }

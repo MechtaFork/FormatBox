@@ -12,6 +12,7 @@ import * as TR from '../core/transitions.js';
 import * as FX from '../core/effects.js';
 import * as STK from '../core/stickers.js';
 import * as SND from '../core/audiofx.js';
+import * as CV from '../core/canvas.js';
 import { thumbTimes, peaks, peakSlice, waveHeight, shuttle, keyAction, removeSelection, toggleSelect } from '../core/strip.js';
 import { enhanceAll, enhanceSelect, syncSelect } from './picker.js';
 
@@ -135,7 +136,7 @@ export function createEditor(root, { app, t, toast }) {
       <button type="button" id="edRedo" class="icon" data-tt="ed.redo">↷</button>
       <button type="button" id="edMagnet" class="icon" data-tt="ed.magnet" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3.5 2.5v5a4.5 4.5 0 0 0 9 0v-5"/><path d="M2 3h3M11 3h3" stroke-width="2.6"/></svg></button>
       <span class="sep"></span>
-      <span class="ed-aspect"><span class="dim" data-t="ed.aspect"></span><select id="edAspect" data-tt="ed.aspect"><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="1:1">1:1</option></select></span>
+      <span class="ed-aspect"><span class="dim" data-t="ed.aspect"></span><select id="edAspect" data-tt="ed.aspect"><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="1:1">1:1</option><option value="4:5">4:5</option><option value="21:9">21:9</option><option value="custom" data-t="ed.aspectCustom"></option></select></span>
       <span class="ed-zoom"><button type="button" id="edZoomOut" class="icon" data-tt="ed.zoomOut">−</button><button type="button" id="edZoomIn" class="icon" data-tt="ed.zoomIn">+</button></span>
       <span class="ed-proj">
         <button type="button" id="edOpen" data-t="ed.open" data-tt="ed.openTip"></button>
@@ -155,6 +156,7 @@ export function createEditor(root, { app, t, toast }) {
     <input type="file" id="edFile" accept="video/*,image/*" multiple hidden>
     <input type="file" id="edMusic" accept="audio/*" multiple hidden>
     <input type="file" id="edOverlayFile" accept="video/*,image/*" multiple hidden>
+    <input type="file" id="edBgFile" accept="image/*" hidden>
     <div class="ed-stickers" id="edStickers" role="dialog" hidden></div>
     <input type="file" id="edProj" accept=".fbproj,.json,application/json" hidden>
     <input type="file" id="edLutFile" accept=".cube" hidden>`;
@@ -390,7 +392,7 @@ export function createEditor(root, { app, t, toast }) {
 
   // ---------- кадр ----------
   function size() {
-    const [w, hh] = T.ASPECTS[P().aspect];
+    const [w, hh] = CV.frameSize(P());
     if (canvas.width !== w || canvas.height !== hh) { canvas.width = w; canvas.height = hh; }
     root.querySelector('.ed-screen').style.aspectRatio = `${w} / ${hh}`;
     return [w, hh];
@@ -449,6 +451,7 @@ export function createEditor(root, { app, t, toast }) {
       } catch { /* кадр ещё не готов */ }
     }
     const iw2 = img === keyCanvas ? keyCanvas.width : sw, ih2 = img === keyCanvas ? keyCanvas.height : sh;
+    if (!over) drawBackground(target, c, el, sx, sy, sw, sh, W, H, alpha);
     g.translate(dx + r.x + r.w / 2, r.y + r.h / 2);
     g.rotate(((f.rot + f.angle) * Math.PI) / 180);
     g.scale(f.flipH ? -1 : 1, f.flipV ? -1 : 1);
@@ -1038,7 +1041,7 @@ export function createEditor(root, { app, t, toast }) {
     const it = findSel();
     const trk = !it && selTrack ? K.trackOf(P(), selTrack) : null;
     if (trk) { trackInspector(box, trk); enhanceAll(box); return; }
-    if (!it) { const p = document.createElement('p'); p.className = 'dim'; p.textContent = t('ed.nothing'); box.append(p); return; }
+    if (!it) { const p = document.createElement('p'); p.className = 'dim'; p.textContent = t('ed.nothing'); box.append(p); canvasFields(box); enhanceAll(box); return; }
     const sel = primary();
     const p = P();
     const id = it.id;
@@ -1250,6 +1253,68 @@ export function createEditor(root, { app, t, toast }) {
     if (it.color || it.filter || it.lut) { const rs = actBtn('ed.colorReset', () => apply(COL.resetColor(P(), items, id))); rs.id = 'edColorReset'; box.append(rs); }
   }
 
+  // Этап 9. Холст (ничего не выбрано): свой размер кадра и фон - чёрный, цвет, размытый клип, картинка
+  function canvasFields(box) {
+    const p = P();
+    const head = document.createElement('h4');
+    head.className = 'ed-sub'; head.textContent = t('ed.canvas');
+    box.append(head);
+    if (p.aspect === 'custom') {
+      const [w, h] = CV.frameSize(p);
+      const wi = numIn(w, 2, (v) => apply(T.setAspect(P(), 'custom', [v, CV.frameSize(P())[1]])), { min: CV.SIZE_MIN, max: CV.SIZE_MAX });
+      wi.id = 'edCanvasW';
+      const hi = numIn(h, 2, (v) => apply(T.setAspect(P(), 'custom', [CV.frameSize(P())[0], v])), { min: CV.SIZE_MIN, max: CV.SIZE_MAX });
+      hi.id = 'edCanvasH';
+      box.append(field('ed.canvasW', wi), field('ed.canvasH', hi));
+    }
+    const bg = CV.bgOf(p);
+    const kind = bg ? bg.kind : 'black';
+    const sel = selIn(kind, CV.BG_KINDS.map((k) => [k, `ed.bg.${k}`]), (v) => {
+      if (v === 'image') { $('#edBgFile').click(); return; }
+      apply(CV.setBg(P(), v === 'color' ? { kind: 'color', color: bg?.color || CV.BG_COLOR } : v === 'blur' ? { kind: 'blur', blur: 50 } : null));
+    });
+    sel.id = 'edBg';
+    box.append(field('ed.bg', sel));
+    if (kind === 'color') box.append(field('ed.bgColor', swatches(bg.color, (c) => apply(CV.setBg(P(), { kind: 'color', color: c })), 'bg')));
+    if (kind === 'blur') {
+      const p0 = P();
+      const s = slider('ed.bgBlur', bg.blur, 1, 100, (v, live) => liveGo(p0)(CV.setBg(p0, { kind: 'blur', blur: v }), live));
+      s.dataset.bg = 'blur';
+      box.append(s);
+    }
+    if (kind === 'image') { const n = document.createElement('p'); n.className = 'dim'; n.id = 'edBgName'; n.textContent = bg.name; box.append(n); }
+  }
+  // Фон под клипом главной дорожки: прямоугольник «покрыть кадр»; размытый - сам клип (кадрирование и поворот те же)
+  function drawBackground(g, c, el, sx, sy, sw, sh, W, H, alpha = 1) {
+    const bg = CV.bgOf(P());
+    if (!bg) return;
+    g.save();
+    // фон - с прозрачностью перехода, но не клипа: прозрачность клипа - поверх фона, как в экспорте
+    g.globalAlpha = alpha; g.globalCompositeOperation = 'source-over';
+    if (bg.kind === 'color') { g.fillStyle = bg.color; g.fillRect(0, 0, W, H); g.restore(); return; }
+    if (bg.kind === 'image') {
+      const m = bg.src && media.get(bg.src);
+      if (m) { const r = CV.coverRect(m.el.naturalWidth || 16, m.el.naturalHeight || 9, W, H); try { g.drawImage(m.el, r.x, r.y, r.w, r.h); } catch { /* не готово */ } }
+      g.restore();
+      return;
+    }
+    const f = F.fx(c);
+    const [cw, ch] = f.rot % 180 ? [sh, sw] : [sw, sh];
+    // края размытия не темнеют (за краем у холста пусто, ffmpeg же повторяет крайние точки): покрываем кадр с запасом
+    // в три сигмы с каждой стороны - картинка фона крупнее на доли процента, на размытом это не видно
+    const m3 = 3 * CV.bgSigma(bg.blur, H);
+    const r = CV.coverRect(cw, ch, W + 2 * m3, H + 2 * m3);
+    g.beginPath(); g.rect(0, 0, W, H); g.clip();
+    g.filter = `blur(${CV.bgSigma(bg.blur, H)}px)`;
+    g.translate(W / 2, H / 2);
+    g.rotate((f.rot * Math.PI) / 180);
+    const [mx, my] = [f.flipH ? -1 : 1, f.flipV ? -1 : 1];   // фон повёрнут и отражён, как клип
+    g.scale(mx, my);
+    const [dw, dh] = f.rot % 180 ? [r.h, r.w] : [r.w, r.h];
+    try { g.drawImage(el, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh); } catch { /* кадр не готов */ }
+    g.restore();
+  }
+
   // Этап 8. Звук предмета: эквалайзер, голос, шумоподавление, выравнивание; у музыки ещё метки ритма
   function soundFields(box, items, it) {
     const p0 = P();
@@ -1454,7 +1519,7 @@ export function createEditor(root, { app, t, toast }) {
   }
 
   async function textPng(x) {
-    const [W, H] = T.ASPECTS[P().aspect];
+    const [W, H] = CV.frameSize(P());
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     drawCaption(c.getContext('2d'), x, W, H);
@@ -1482,6 +1547,13 @@ export function createEditor(root, { app, t, toast }) {
         files.push({ name, bytes });
         names.video.push(name);
         if (c.kind === 'video') { const has = await ffmpegHasAudio({ bytes, ext }); q = { ...q, video: q.video.map((v) => (v.id === c.id ? { ...v, hasAudio: has } : v)) }; }
+      }
+      const bgi = CV.bgOf(p);
+      if (bgi?.kind === 'image' && media.get(bgi.src)) {
+        const m = media.get(bgi.src);
+        const ext = (m.file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '');
+        files.push({ name: `bg.${ext}`, bytes: new Uint8Array(await m.file.arrayBuffer()) });
+        names.bg = `bg.${ext}`;
       }
       names.overlay = [];
       for (const [i, o] of p.overlay.entries()) {
@@ -1611,6 +1683,15 @@ export function createEditor(root, { app, t, toast }) {
   $('#edAddMedia').addEventListener('click', () => $('#edFile').click());
   $('#edAddMusic').addEventListener('click', () => $('#edMusic').click());
   $('#edAddOverlay').addEventListener('click', () => $('#edOverlayFile').click());
+  $('#edBgFile').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) { render(); return; }
+    try {
+      const key = await loadMedia(f, 'image');
+      apply(CV.setBg(P(), { kind: 'image', name: f.name, src: key }));
+    } catch { toast(`${f.name}: ${t('err.unsupported')}`); }
+  });
   // Этап 7в. Стикеры и фигуры: окно выбора (фигуры, смайлы, цвет фигур); выбранный - «поверх» в отметке времени
   let stickerColor = STK.DEFAULT_COLOR;
   const stickerBox = $('#edStickers');
@@ -1659,7 +1740,7 @@ export function createEditor(root, { app, t, toast }) {
   $('#edDelete').addEventListener('click', deleteSel);
   $('#edUndo').addEventListener('click', () => { h = T.undo(h); pruneSel(); render(); });
   $('#edRedo').addEventListener('click', () => { h = T.redo(h); pruneSel(); render(); });
-  $('#edAspect').addEventListener('change', (e) => apply(T.setAspect(P(), e.target.value)));
+  $('#edAspect').addEventListener('change', (e) => { apply(T.setAspect(P(), e.target.value)); if (e.target.value === 'custom') { sels = []; render(); } });
   enhanceSelect($('#edAspect'));
   $('#edSave').addEventListener('click', () => { download('project.fbproj', new Blob([T.saveProject(P())], { type: 'application/json' })); toast(t('ed.saved')); });
   $('#edOpen').addEventListener('click', () => $('#edProj').click());

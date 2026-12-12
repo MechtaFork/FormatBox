@@ -1,6 +1,7 @@
 // Видеоредактор: проект -> аргументы ffmpeg (одна команда с filter_complex). Без окна и без ffmpeg:
 // законы проверяют сам план, окно (браузер - ffmpeg.wasm, ПК - ffmpeg) только запускает его.
-import { layout, clipLen, duration, ASPECTS } from './timeline.js';
+import { layout, clipLen, duration } from './timeline.js';
+import { frameSize, bgOf, bgSigma } from './canvas.js';
 import { fx, isPlainFx, speedSegments, geomFilters, keyColor, curveFactor } from './clipfx.js';
 import { isMoving, isKeyed, propCurve, propAt, pwlExpr, opacityCmds } from './keys.js';
 import { colorFilters, lutName } from './color.js';
@@ -91,7 +92,8 @@ export function atempoChain(speed) {
 // на подпись] }. Дорожки: заглушённая - без звука, скрытая - без картинки (главная - чёрный кадр той же длины),
 // громкость дорожки множится на громкость предмета; у клипа с отделённым звуком (audioOff) свой звук - тишина.
 export function exportPlan(p, files, { fps = 30, crf = 23, output = 'out.mp4' } = {}) {
-  const [w, h] = ASPECTS[p.aspect];
+  const [w, h] = frameSize(p);
+  const bg = bgOf(p);
   const total = duration(p);
   if (!(total > 0)) throw new Error('empty-project');
   const args = ['-hide_banner', '-y'];
@@ -109,20 +111,42 @@ export function exportPlan(p, files, { fps = 30, crf = 23, output = 'out.mp4' } 
     else args.push('-i', files.video[k]);
     const i = n++;
     let src = videoChain(graph, c, i, len, fps, `vs${k}`);
+    // этап 9: фон под клипом (где клип не закрывает кадр) - кадр w x h длиной клипа; чёрный - как раньше.
+    // Размытый фон - из клипа до цвета (так же рисует просмотр)
+    let back = null;
+    if (bg) {
+      back = `bg${k}`;
+      const cover = `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1,fps=${fps}`;
+      if (bg.kind === 'color') graph.push(`color=c=0x${bg.color.slice(1)}:s=${w}x${h}:r=${fps}:d=${r3(len)},format=yuv420p[${back}]`);
+      else if (bg.kind === 'blur') {
+        graph.push(`[${src}]split[bs${k}][bf${k}]`);
+        graph.push(`[bs${k}]${cover},gblur=sigma=${r3(bgSigma(bg.blur, h))},format=yuv420p[${back}]`);
+        src = `bf${k}`;
+      } else {
+        args.push('-loop', '1', '-t', r3(len), '-i', files.bg);
+        graph.push(`[${n++}:v]${cover},format=yuv420p[${back}]`);
+      }
+    }
     // этап 5: цвет (насыщенность, тон, LUT) - после кадрирования и поворота, до места в кадре
     const col = colorFilters(p, c, lutName('video', k));
     if (col) { graph.push(`[${src}]${col}[vc${k}]`); src = `vc${k}`; }
     const f = fx(c);
     if (isMoving('video', c)) {
       graph.push(`[${src}]fps=${fps},${movingLayer('video', c, len, w, h, fps, `opv${k}`)}[vf${k}]`);
-      graph.push(`color=c=black:s=${w}x${h}:r=${fps}:d=${r3(len)}[vb${k}]`);
-      graph.push(`[vb${k}][vf${k}]overlay=x=-2:y=-2:eof_action=pass,format=yuv420p,setsar=1[v${k}]`);
-    } else if (isPlainFx(c) && f.opacity === 1 && !isKeyed(c, 'opacity')) graph.push(`[${src}]${fit}[v${k}]`);
+      if (!back) graph.push(`color=c=black:s=${w}x${h}:r=${fps}:d=${r3(len)}[vb${k}]`);
+      graph.push(`[${back || `vb${k}`}][vf${k}]overlay=x=-2:y=-2:eof_action=pass,format=yuv420p,setsar=1[v${k}]`);
+    } else if (isPlainFx(c) && f.opacity === 1 && !isKeyed(c, 'opacity')) {
+      if (!back) graph.push(`[${src}]${fit}[v${k}]`);
+      else {
+        graph.push(`[${src}]scale=${w}:${h}:force_original_aspect_ratio=decrease,setsar=1,fps=${fps}[vf${k}]`);
+        graph.push(`[${back}][vf${k}]overlay=x=(W-w)/2:y=(H-h)/2:eof_action=pass,format=yuv420p,setsar=1[v${k}]`);
+      }
+    }
     else {
       // место, размер и прозрачность в кадре: на чёрный холст той же длины
       graph.push(`[${src}]fps=${fps},scale=${Math.max(2, Math.round(w * f.scale))}:${Math.max(2, Math.round(h * f.scale))}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,format=yuva420p,colorchannelmixer=aa=${r3(f.opacity)}[vf${k}]`);
-      graph.push(`color=c=black:s=${w}x${h}:r=${fps}:d=${r3(len)}[vb${k}]`);
-      graph.push(`[vb${k}][vf${k}]overlay=x=${r3(f.x * w)}-w/2:y=${r3(f.y * h)}-h/2:eof_action=pass,format=yuv420p,setsar=1[v${k}]`);
+      if (!back) graph.push(`color=c=black:s=${w}x${h}:r=${fps}:d=${r3(len)}[vb${k}]`);
+      graph.push(`[${back || `vb${k}`}][vf${k}]overlay=x=${r3(f.x * w)}-w/2:y=${r3(f.y * h)}-h/2:eof_action=pass,format=yuv420p,setsar=1[v${k}]`);
     }
     // этап 7б: эффекты клипа - на его кадре w x h (выход того же размера, дальше склейка)
     const fxs = effectSegs(c, `vp${k}`, `v${k}`, `x${k}`, w, h);
