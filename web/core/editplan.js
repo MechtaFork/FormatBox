@@ -4,6 +4,7 @@ import { layout, clipLen, duration, ASPECTS } from './timeline.js';
 import { fx, isPlainFx, speedSegments, geomFilters, keyColor, curveFactor } from './clipfx.js';
 import { isMoving, isKeyed, propCurve, propAt, pwlExpr, opacityCmds } from './keys.js';
 import { colorFilters, lutName } from './color.js';
+import { isAnimated, animSpans, needsScale, needsSlide, animExpr, textCenter } from './text.js';
 
 // Этап 4 (ключевые кадры): кадр предмета с движением - слой во весь кадр. Исходник вписывается в кадр, кладётся на
 // прозрачное поле на 2 px шире с каждой стороны (край не тянется), perspective с eval=frame переносит углы поля туда,
@@ -220,11 +221,34 @@ export function exportPlan(p, files, { fps = 30, crf = 23, output = 'out.mp4' } 
   });
   graph.push(`${mix.map((x) => `[${x}]`).join('')}amix=inputs=${mix.length}:duration=first:normalize=0[aout]`);
 
+  // подписи: PNG во весь кадр (рисует окно той же функцией, что и просмотр). Этап 6: с анимацией - PNG повтором на
+  // всю длину; прозрачность - fade по альфе, размер вокруг центра подписи - perspective (номер кадра / fps - время),
+  // сдвиг - выражения x, y у overlay (t - время шкалы); числа - из animAt, как в просмотре
   p.text.forEach((x, k) => {
     if (trackProps(p, x.track).hidden) return;
-    args.push('-i', files.text[k]);
+    const anim = isAnimated(x);
+    if (anim) args.push('-loop', '1', '-framerate', String(fps), '-t', r3(total), '-i', files.text[k]);
+    else args.push('-i', files.text[k]);
     const i = n++;
-    graph.push(`[${v}][${i}:v]overlay=0:0:enable='between(t,${r3(x.start)},${r3(x.end)})'[vt${k}]`);
+    let src = `${i}:v`;
+    const big = anim && needsScale(x);
+    if (anim) {
+      const { din, dout } = animSpans(x);
+      const chain = ['format=rgba'];
+      if (big) {
+        const { cx, cy } = textCenter(x, w, h);
+        const head = `st(0,${animExpr(x, 'scale', `(in/${fps})`)})`;
+        const per = [[0, 0], [w + 4, 0], [0, h + 4], [w + 4, h + 4]].map(([qx, qy], j) =>
+          `x${j}='${head};${r3(cx + 2)}+ld(0)*(${r3(qx - cx - 2)})':y${j}='${head};${r3(cy + 2)}+ld(0)*(${r3(qy - cy - 2)})'`).join(':');
+        chain.push(`pad=${w + 4}:${h + 4}:2:2:color=black@0`, `perspective=${per}:sense=destination:eval=frame`);
+      }
+      if (din > 0) chain.push(`fade=t=in:st=${r3(x.start)}:d=${r3(din)}:alpha=1`);
+      if (dout > 0) chain.push(`fade=t=out:st=${r3(x.end - dout)}:d=${r3(dout)}:alpha=1`);
+      graph.push(`[${i}:v]${chain.join(',')}[tx${k}]`);
+      src = `tx${k}`;
+    }
+    const place = anim && needsSlide(x) ? `x='(${animExpr(x, 'dx')})*${w}${big ? '-2' : ''}':y='(${animExpr(x, 'dy')})*${h}${big ? '-2' : ''}'` : big ? '-2:-2' : '0:0';
+    graph.push(`[${v}][${src}]overlay=${place}:enable='between(t,${r3(x.start)},${r3(x.end)})'[vt${k}]`);
     v = `vt${k}`;
   });
 

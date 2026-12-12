@@ -7,6 +7,7 @@ import * as K from '../core/tracks.js';
 import * as F from '../core/clipfx.js';
 import * as KF from '../core/keys.js';
 import * as COL from '../core/color.js';
+import * as TX from '../core/text.js';
 import { thumbTimes, peaks, peakSlice, waveHeight, shuttle, keyAction, removeSelection, toggleSelect } from '../core/strip.js';
 import { enhanceAll } from './picker.js';
 
@@ -14,26 +15,73 @@ const SNAP_PX = 8;            // магнит: допуск в пикселях 
 const THUMB_H = 46;           // высота миниатюры кадра на дорожке видео
 const WAVE_RATE = 100;        // пиков волны в секунду исходника
 
-const FONT_CSS = { sans: 'system-ui, "Segoe UI", sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: 'Consolas, "Courier New", monospace', round: '"Arial Rounded MT Bold", "Trebuchet MS", sans-serif' };
+const FONT_CSS = { sans: 'system-ui, "Segoe UI", sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: 'Consolas, "Courier New", monospace', round: '"Arial Rounded MT Bold", "Trebuchet MS", sans-serif',
+  condensed: '"Arial Narrow", "Roboto Condensed", "Segoe UI Semibold", sans-serif', impact: 'Impact, "Arial Black", sans-serif', script: '"Segoe Script", "Brush Script MT", cursive', hand: '"Comic Sans MS", "Segoe Print", cursive' };
 const fmtT = (s) => { const m = Math.floor(s / 60); const r = s - m * 60; return `${m}:${r < 10 ? '0' : ''}${r.toFixed(1)}`; };
 const r2 = (v) => Math.round(v * 100) / 100;
 
-// Подпись в кадре: одна функция для предпросмотра и для PNG экспорта (вид совпадает)
-export function drawCaption(cx, x, W, H) {
+// Раскладка подписи: шрифт, строки, ширина блока, центр (core/text.js textCenter - его же берёт план ffmpeg)
+export function captionLayout(cx, x, W, H) {
+  const s = TX.style(x);
   const px = x.size * (H / 720);
-  cx.save();
-  cx.font = `700 ${px}px ${FONT_CSS[x.font] || FONT_CSS.sans}`;
-  cx.textAlign = 'center';
-  cx.textBaseline = 'middle';
+  cx.font = `${s.italic ? 'italic ' : ''}${s.bold ? 700 : 400} ${px}px ${FONT_CSS[x.font] || FONT_CSS.sans}`;
   const lines = String(x.text).split('\n');
   const lh = px * 1.2;
-  const blockH = lh * lines.length;
-  const y0 = x.pos === 'top' ? H * 0.08 + lh / 2 : x.pos === 'center' ? H / 2 - blockH / 2 + lh / 2 : H * 0.92 - blockH + lh / 2;
+  const widths = lines.map((l) => cx.measureText(l).width);
+  const { cx: mx, cy: my } = TX.textCenter(x, W, H);
+  const pad = s.bg ? s.bg.pad * (H / 720) : 0;
+  return { s, px, lines, lh, blockH: lh * lines.length, blockW: Math.max(1, ...widths), mx, my, pad };
+}
+// Прямоугольник подписи (с подложкой) - для щелчка в просмотре
+export function captionBox(cx, x, W, H) {
+  cx.save();
+  const L = captionLayout(cx, x, W, H);
+  cx.restore();
+  const m = Math.max(L.pad, L.px * 0.15);
+  return { x: L.mx - L.blockW / 2 - m, y: L.my - L.blockH / 2 - m * 0.6, w: L.blockW + 2 * m, h: L.blockH + 1.2 * m };
+}
+
+// Подпись в кадре: одна функция для предпросмотра и для PNG экспорта (вид совпадает). Этап 6: жирный, курсив,
+// выравнивание, место, обводка, тень, подложка; a - анимация в этот момент (core/text.js animAt), у PNG экспорта - нет
+export function drawCaption(cx, x, W, H, a = null) {
+  cx.save();
+  const { s, px, lines, lh, blockH, blockW, mx, my, pad } = captionLayout(cx, x, W, H);
+  const k = H / 720;
+  if (a) {
+    cx.globalAlpha *= a.alpha;
+    cx.translate(a.dx * W, a.dy * H);
+    if (a.scale !== 1) { cx.translate(mx, my); cx.scale(a.scale, a.scale); cx.translate(-mx, -my); }
+  }
+  if (s.bg) {
+    const bx = mx - blockW / 2 - pad, by = my - blockH / 2 - pad * 0.6, bw = blockW + 2 * pad, bh = blockH + 1.2 * pad;
+    const rr = Math.min(s.bg.radius * k, bw / 2, bh / 2);
+    cx.save();
+    cx.globalAlpha *= s.bg.alpha / 100;
+    cx.fillStyle = s.bg.color;
+    cx.beginPath();
+    if (cx.roundRect) cx.roundRect(bx, by, bw, bh, rr); else cx.rect(bx, by, bw, bh);
+    cx.fill();
+    cx.restore();
+  }
+  cx.textAlign = s.align;
+  cx.textBaseline = 'middle';
   cx.lineJoin = 'round';
-  cx.lineWidth = Math.max(2, px * 0.12);
-  cx.strokeStyle = 'rgba(0,0,0,0.75)';
-  cx.fillStyle = x.color;
-  lines.forEach((l, i) => { cx.strokeText(l, W / 2, y0 + i * lh); cx.fillText(l, W / 2, y0 + i * lh); });
+  const lx = s.align === 'left' ? mx - blockW / 2 : s.align === 'right' ? mx + blockW / 2 : mx;
+  const y0 = my - blockH / 2 + lh / 2;
+  lines.forEach((l, i) => {
+    const y = y0 + i * lh;
+    if (s.shadow) {
+      cx.save();
+      cx.shadowColor = s.shadow.color; cx.shadowBlur = s.shadow.blur * k; cx.shadowOffsetX = s.shadow.dx * k; cx.shadowOffsetY = s.shadow.dy * k;
+      cx.fillStyle = x.color;
+      cx.fillText(l, lx, y);
+      if (s.outline && s.outline.w > 0) { cx.lineWidth = Math.max(1, (px * s.outline.w) / 100); cx.strokeStyle = s.outline.color; cx.strokeText(l, lx, y); }
+      cx.restore();
+    }
+    if (s.outline && s.outline.w > 0) { cx.lineWidth = Math.max(1, (px * s.outline.w) / 100); cx.strokeStyle = s.outline.color; cx.strokeText(l, lx, y); }
+    cx.fillStyle = x.color;
+    cx.fillText(l, lx, y);
+  });
   cx.restore();
 }
 
@@ -394,7 +442,10 @@ export function createEditor(root, { app, t, toast }) {
       }
     }
     for (const { o, srcT } of K.overlaysAt(p, time)) drawOverlay(KF.atTime('overlay', o, time - o.start), srcT);
-    for (const x of T.textsAt(p, time)) drawCaption(cx, x, W, H);
+    for (const x of T.textsAt(p, time)) {
+      drawCaption(cx, x, W, H, TX.animAt(x, time));
+      if (isSel('text', x.id)) outline(captionBox(cx, x, W, H), 0);
+    }
     $('#edEmpty').hidden = p.video.length + p.overlay.length + p.audio.length + p.text.length > 0;
     const d = T.duration(p);
     $('#edTime').textContent = `${fmtT(time)} / ${fmtT(d)}`;
@@ -864,6 +915,7 @@ export function createEditor(root, { app, t, toast }) {
       box.append(field('ed.color', col));
       box.append(field('ed.pos', selIn(it.pos, T.TEXT_POS.map((x) => [x, `ed.pos.${x}`]), (v) => apply(T.updateText(p, id, { pos: v })))));
       box.append(field('ed.font', selIn(it.font, T.FONTS.map((x) => [x, `ed.font.${x}`]), (v) => apply(T.updateText(p, id, { font: v })))));
+      textStyleFields(box, it);
     }
     if (locked) for (const el of box.querySelectorAll('input, select, textarea, button')) el.disabled = true;
     enhanceAll(box);
@@ -992,6 +1044,68 @@ export function createEditor(root, { app, t, toast }) {
       box.append(nm, slider('ed.lutK', it.lut.k, 0, 100, (v, live) => go(COL.setLut(p0, items, id, it.lut.id, v), live), 'lutK'));
     }
     if (it.color || it.filter || it.lut) { const rs = actBtn('ed.colorReset', () => apply(COL.resetColor(P(), items, id))); rs.id = 'edColorReset'; box.append(rs); }
+  }
+
+  // Этап 6. Стиль подписи: шаблон, жирный / курсив, выравнивание, место X / Y, обводка, тень, подложка, анимации
+  const SWATCHES = ['#ffffff', '#111111', '#ffd60a', '#ff4d6d', '#4cc9f0', '#80ed99', '#b388ff', '#ff9f1c'];
+  function swatches(cur, onPick, name) {
+    const col = document.createElement('span');
+    col.className = 'swatches';
+    if (name) col.dataset.sw = name;
+    for (const c of SWATCHES) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'swatch'; b.style.setProperty('--c', c);
+      b.setAttribute('aria-label', c); b.setAttribute('aria-pressed', String(cur === c));
+      b.addEventListener('click', () => onPick(c));
+      col.append(b);
+    }
+    return col;
+  }
+  function textStyleFields(box, it) {
+    const id = it.id;
+    const s = TX.style(it);
+    const up = (patch) => apply(T.updateText(P(), id, patch));
+    box.append(field('ed.template', selIn('', [['', 'ed.template.pick'], ...Object.keys(TX.TEMPLATES).map((k) => [k, `ed.template.${k}`])], (v) => { if (v) apply(T.applyTemplate(P(), id, v)); })));
+    // начертание и выравнивание - двумя рядами
+    const row = document.createElement('div');
+    row.className = 'ed-acts';
+    const row2 = document.createElement('div');
+    row2.className = 'ed-acts ed-align';
+    const tg = (r, key, on, fn) => { const b = actBtn(key, fn); b.setAttribute('aria-pressed', String(on)); r.append(b); return b; };
+    tg(row, 'ed.bold', s.bold, () => up({ bold: !s.bold }));
+    tg(row, 'ed.italic', s.italic, () => up({ italic: !s.italic }));
+    for (const a of TX.ALIGNS) tg(row2, `ed.align.${a}`, s.align === a, () => up({ align: a }));
+    box.append(row, row2);
+    const cy = TX.textCenter(it, canvas.width, canvas.height).cy / canvas.height;
+    const px = field('ed.posX', numIn(s.x * 100, 1, (v) => up({ x: v / 100 }), { max: 100 })); px.dataset.prop = 'tx';
+    const py = field('ed.posY', numIn(Math.round(cy * 1000) / 10, 1, (v) => up({ y: v / 100 }), { max: 100 })); py.dataset.prop = 'ty';
+    box.append(px, py);
+    // обводка
+    const ol = s.outline;
+    box.append(field('ed.outline', swatches(ol?.color, (c) => up({ outline: { color: c, w: ol?.w || 12 } }), 'outline')));
+    const ow = field('ed.outlineW', numIn(ol ? ol.w : 0, 1, (v) => up({ outline: v > 0 ? { color: ol?.color || '#000000', w: v } : null }), { max: 40 })); ow.dataset.prop = 'outlineW';
+    box.append(ow);
+    // тень
+    const sh = s.shadow;
+    box.append(field('ed.shadow', swatches(sh?.color, (c) => up({ shadow: { ...(sh || { blur: 12, dx: 0, dy: 4 }), color: c } }), 'shadow')));
+    if (sh) {
+      const sb = field('ed.shadowBlur', numIn(sh.blur, 1, (v) => up({ shadow: { ...sh, blur: v } }), { max: 60 })); sb.dataset.prop = 'shadowBlur';
+      box.append(sb, actBtn('ed.shadowOff', () => up({ shadow: null })));
+    }
+    // подложка
+    const bg = s.bg;
+    box.append(field('ed.bg', swatches(bg?.color, (c) => up({ bg: { ...(bg || { alpha: 60, pad: 24, radius: 12 }), color: c } }), 'bg')));
+    if (bg) {
+      const ba = field('ed.bgAlpha', numIn(bg.alpha, 5, (v) => up({ bg: { ...bg, alpha: v } }), { max: 100 })); ba.dataset.prop = 'bgAlpha';
+      box.append(ba, actBtn('ed.bgOff', () => up({ bg: null })));
+    }
+    // анимации
+    for (const side of ['in', 'out']) {
+      const a = s.anim[side];
+      const list = side === 'in' ? TX.ANIM_IN : TX.ANIM_OUT;
+      box.append(field(`ed.anim.${side}`, selIn(a?.type || '', [['', 'ed.anim.none'], ...list.map((k) => [k, `ed.anim.${k}`])], (v) => up({ anim: { [side]: v ? { type: v, d: a?.d ?? TX.ANIM_D } : null } }))));
+      if (a) { const d = field('ed.animD', numIn(a.d, 0.1, (v) => up({ anim: { [side]: { ...a, d: v } } }), { min: 0.1, max: 5 })); d.dataset.prop = `anim-${side}`; box.append(d); }
+    }
   }
 
   const SPEED_OPTS = [['0.25', '×0.25'], ['0.5', '×0.5'], ['0.75', '×0.75'], ['1', '×1'], ['1.5', '×1.5'], ['2', '×2'], ['3', '×3'], ['4', '×4']];
@@ -1149,6 +1263,8 @@ export function createEditor(root, { app, t, toast }) {
       const qx = cxr + (px - cxr) * Math.cos(a) - (py - cyr) * Math.sin(a), qy = cyr + (px - cxr) * Math.sin(a) + (py - cyr) * Math.cos(a);
       return qx >= r.x && qx <= r.x + r.w && qy >= r.y && qy <= r.y + r.h;
     };
+    // подписи сверху всего (этап 6: тянуть мышью)
+    for (const x of [...T.textsAt(p, time)].reverse()) if (inside(captionBox(cx, x, W, H))) return { track: 'text', id: x.id };
     for (const { o: o0 } of K.overlaysAt(p, time).reverse()) {
       const o = KF.atTime('overlay', o0, time - o0.start);
       const [iw, ih] = dims(o);
@@ -1165,8 +1281,13 @@ export function createEditor(root, { app, t, toast }) {
   const toCanvas = (e) => { const b = canvas.getBoundingClientRect(); return [((e.clientX - b.left) / b.width) * canvas.width, ((e.clientY - b.top) / b.height) * canvas.height]; };
   // место и размер в момент отметки; правка мышью - ключ в этот момент, если у свойства есть ключи
   const itemOf = (q, s) => q[s.track].find((x) => x.id === s.id);
-  const placeOf = (q, s) => { const c = itemOf(q, s); const l = localNow(s.track, c, q); return { x: KF.propAt(s.track, c, 'x', l), y: KF.propAt(s.track, c, 'y', l), scale: KF.propAt(s.track, c, 'scale', l) }; };
-  const movePlace = (q, s, patch) => KF.setProps(q, s.track, s.id, patch, localNow(s.track, itemOf(q, s), q));
+  const placeOf = (q, s) => {
+    const c = itemOf(q, s);
+    if (s.track === 'text') return { x: TX.style(c).x, y: TX.textCenter(c, canvas.width, canvas.height).cy / canvas.height, scale: c.size / 100 };
+    const l = localNow(s.track, c, q); return { x: KF.propAt(s.track, c, 'x', l), y: KF.propAt(s.track, c, 'y', l), scale: KF.propAt(s.track, c, 'scale', l) }; };
+  const movePlace = (q, s, patch) => (s.track === 'text'
+    ? T.updateText(q, s.id, { ...('x' in patch ? { x: patch.x, y: patch.y } : {}), ...('scale' in patch ? { size: Math.round(patch.scale * 100) } : {}) })
+    : KF.setProps(q, s.track, s.id, patch, localNow(s.track, itemOf(q, s), q)));
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     const [px, py] = toCanvas(e);
@@ -1198,7 +1319,7 @@ export function createEditor(root, { app, t, toast }) {
   });
   canvas.addEventListener('wheel', (e) => {
     const s = primary();
-    if (!s || !['overlay', 'video'].includes(s.track) || K.isLocked(P(), s.track, s.id)) return;
+    if (!s || !['overlay', 'video', 'text'].includes(s.track) || K.isLocked(P(), s.track, s.id)) return;
     const hit = hitAt(...toCanvas(e));
     if (!hit || hit.track !== s.track || hit.id !== s.id) return;
     e.preventDefault();

@@ -217,16 +217,17 @@ for (const lang of ['ru', 'en']) {
         const mid = (el) => { const b = el.getBoundingClientRect(); return Math.round((b.top + b.bottom) / 2); };
         const bar = [...document.querySelectorAll('.ed-bar button')].filter((b) => b.getClientRects().length);
         const rowOf = (el) => bar.filter((b) => Math.abs(mid(b) - mid(el)) < 6).length;
-        const sw = [...document.querySelectorAll('#edInsp .swatch')].map(mid);
+        // этап 6: у подписи четыре ряда образцов (цвет, обводка, тень, подложка) - каждый одной строкой
+        const groups = [...document.querySelectorAll('#edInsp .swatches')].map((g) => [...g.querySelectorAll('.swatch')].map(mid));
         const head = document.querySelector('#edHead').getBoundingClientRect();
         const ruler = document.querySelector('#edRuler').getBoundingClientRect();
         return { exportRow: rowOf(document.querySelector('#edExport')), rows: new Set(bar.map(mid)).size,
-          swatches: sw.length, swatchRows: new Set(sw).size, headTop: head.top, rulerBottom: ruler.bottom };
+          groups: groups.map((g) => [g.length, new Set(g).size]), headTop: head.top, rulerBottom: ruler.bottom };
       });
       expect(r.exportRow).toBeGreaterThanOrEqual(3);
       if (size.width >= 1400) expect(r.rows).toBe(1);
-      expect(r.swatches).toBe(8);
-      expect(r.swatchRows).toBe(1);
+      expect(r.groups.length).toBe(4);
+      for (const [n, rows] of r.groups) { expect(n).toBe(8); expect(rows).toBe(1); }
       expect(r.headTop).toBeGreaterThanOrEqual(r.rulerBottom);
     });
   }

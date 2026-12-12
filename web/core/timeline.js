@@ -11,6 +11,7 @@
 import { curveFactor, srcAt, cleanFx, DEFAULT_FX, fx } from './clipfx.js';
 import { cleanKf, propsOf } from './keys.js';
 import { cleanLuts, cleanClipColor } from './color.js';
+import { FONTS as TEXT_FONTS, cleanStyle, TEXT_STYLE, TEMPLATES } from './text.js';
 
 export const MIN_LEN = 0.1;            // короче клип не обрезать
 export const IMAGE_LEN = 3;            // картинка по умолчанию, с
@@ -20,7 +21,7 @@ export const TRANSITIONS = ['fade', 'slide'];
 export const TRANS_MAX = 2;
 export const ASPECTS = { '16:9': [1280, 720], '9:16': [720, 1280], '1:1': [1080, 1080] };
 export const TEXT_POS = ['top', 'center', 'bottom'];
-export const FONTS = ['sans', 'serif', 'mono', 'round'];
+export const FONTS = TEXT_FONTS;           // этап 6: 8 шрифтов (core/text.js)
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const num = (v, d) => (Number.isFinite(+v) ? +v : d);
@@ -266,11 +267,24 @@ export function updateText(p, id, patch) {
       if (n.end < n.start + MIN_LEN) n.end = n.start + MIN_LEN;
       if ('size' in patch) n.size = clamp(Math.round(num(patch.size, x.size)), 12, 200);
       if ('color' in patch && /^#[0-9a-f]{6}$/i.test(patch.color)) n.color = patch.color.toLowerCase();
-      if ('pos' in patch && TEXT_POS.includes(patch.pos)) n.pos = patch.pos;
+      // место-заготовка снимает своё место мышью (y)
+      if ('pos' in patch && TEXT_POS.includes(patch.pos)) { n.pos = patch.pos; delete n.y; }
       if ('font' in patch && FONTS.includes(patch.font)) n.font = patch.font;
+      // этап 6: стиль (жирный, курсив, выравнивание, место, обводка, тень, подложка, анимации) - через границы text.js
+      if (Object.keys(patch).some((k) => k in TEXT_STYLE || k === 'y')) {
+        const st = cleanStyle(x, patch);
+        for (const k of Object.keys(TEXT_STYLE)) n[k] = st[k];
+        if ('y' in st) n.y = st.y; else delete n.y;
+      }
       return n;
     }),
   };
+}
+
+// Шаблон подписи: шрифт, размер, цвет и стиль шаблона; текст и время остаются
+export function applyTemplate(p, id, tid) {
+  const tpl = TEMPLATES[tid];
+  return tpl ? updateText(p, id, tpl) : p;
 }
 
 export function removeText(p, id) {
