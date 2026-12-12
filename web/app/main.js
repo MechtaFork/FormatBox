@@ -372,6 +372,8 @@ export function renderAll() {
     right.className = 'settings-fields';
     right.append(...[...body.children].filter((e) => e.matches('.field:not(.sr-only), .group')));
     grid.append(body.querySelector('#preview'), right);
+    // нет ни полей, ни предпросмотра (документ в PDF) - одна строка словами вместо пустого места
+    if (!right.children.length) right.append(Object.assign(document.createElement('p'), { className: 'dim no-settings', textContent: t('panel.noSettings') }));
     body.querySelector('.row:has(#startSel)').before(grid);
     enhanceAll(body);
   }

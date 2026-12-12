@@ -129,3 +129,17 @@ test('телефон 380: в строке готового файла сведе
     expect(j.save.top).toBeGreaterThanOrEqual(j.conv.bottom - 1);      // кнопки - рядом под форматом
   }
 });
+
+test('настройки без полей (документ в PDF): одна строка словами во всю ширину, а не пустое место', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await openApp(page);
+  await addFiles(page, 'note.md');
+  await selectJob(page, 0);
+  const p = page.locator('.job-settings .no-settings');
+  await expect(p).toContainText('нет настроек');
+  const h = await p.evaluate((e) => e.getBoundingClientRect().height / (parseFloat(getComputedStyle(e).lineHeight) || 18));
+  expect(h).toBeLessThan(1.6);
+  await addFiles(page, 'photo.jpg');
+  await selectJob(page, 1);
+  await expect(page.locator('.job-settings .no-settings')).toHaveCount(0);
+});

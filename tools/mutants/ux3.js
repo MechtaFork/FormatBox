@@ -18,4 +18,6 @@ export const windowMutants = [
   { name: 'ux3 win: raw error in queue', file: 'web/app/main.js', from: "  if (job.state === 'failed') parts.push(errorText(t, job.error));", to: "  if (job.state === 'failed') parts.push(job.error);", app, grep: 'ошибка в очереди' },
   { name: 'ux3 win: raw error no tooltip', file: 'web/app/main.js', from: "    size.title = job.state === 'failed' ? String(job.error || '') : '';", to: '', app, grep: 'ошибка в очереди' },
   { name: 'ux3 win: phone job column', file: 'web/app.css', from: '  .job .acts { grid-column: 1 / -1; grid-row: 3; flex-direction: row; align-items: center; flex-wrap: wrap; }', to: '', app, grep: 'телефон 380: в строке' },
+  { name: 'ux3 win: no settings blank', file: 'web/app/main.js', from: "    if (!right.children.length) right.append(", to: "    if (false) right.append(", app, grep: 'настройки без полей' },
+  { name: 'ux3 win: no settings narrow', file: 'web/app.css', from: '.no-settings { margin: 0; grid-column: 1 / -1; }', to: '.no-settings { margin: 0; }', app, grep: 'настройки без полей' },
 ];

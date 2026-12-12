@@ -751,3 +751,5 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
   .job .acts { grid-column: 1 / -1; grid-row: 3; flex-direction: row; align-items: center; flex-wrap: wrap; }
   .job .acts .job-remove { position: absolute; top: 14px; right: 14px; }
 }
+.no-settings { margin: 0; grid-column: 1 / -1; }
+.job-settings .settings-fields:has(> .no-settings) { grid-column: 1 / -1; }
