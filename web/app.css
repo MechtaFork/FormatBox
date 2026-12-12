@@ -730,3 +730,9 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .job-settings .group.g-crop .field, .job-settings .group.g-trim .field { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; min-height: 0; }
 .job-settings .group.g-crop .field > label, .job-settings .group.g-trim .field > label { min-width: 0; color: var(--text-dim); font-size: 13px; }
 .group.g-crop input, .group.g-trim input { width: 100%; min-width: 0; }
+/* фоторедактор, ИИ: ход скачивания модели и увеличения - под вкладками, с отменой */
+.ph-ai-job { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--glass-border); background: var(--glass-bg-soft); font-size: 13px; }
+.ph-ai-job[hidden] { display: none; }
+.ph-ai-job span { flex: 1 1 100%; }
+.ph-ai-job progress { flex: 1 1 120px; height: 8px; accent-color: var(--accent); }
+.ph-ai-job button { min-height: 30px; padding: 2px 12px; }

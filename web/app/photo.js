@@ -7,6 +7,7 @@ import * as T from '../core/timeline.js';
 import { PRESETS, ADJ } from '../core/color.js';
 import * as STK from '../core/stickers.js';
 import { removeBackground } from '../core/image/background.js';
+import * as AI from '../core/aiphoto.js';
 import { FONT_CSS } from './editor.js';
 import { enhanceAll } from './picker.js';
 
@@ -112,6 +113,16 @@ export function createPhoto(root, { app, t, toast }) {
   let drawColor = '#ff3b30';
   let drawW = 0.01;
   let maskCache = { key: '', mask: null };
+  // ИИ офлайн (ПК): вид выреза фона и ИИ-увеличение - настройки программы, не правки фото
+  const desk = () => Boolean(app.platform.desktop && window.formatbox?.aiInfo);
+  let aiPref = (() => { try { return { cut: 'ai', up: true, ...JSON.parse(localStorage.getItem('fb.photoAi') || '{}') }; } catch { return { cut: 'ai', up: true }; } })();
+  aiPref.cut = AI.cutMode(aiPref.cut); aiPref.up = aiPref.up !== false;
+  let aiInfo = null;            // { models: { u2netp: { state, size } ... } }
+  let aiJob = null;             // { id, model, p } - скачивание или расчёт
+  let aiNote = '';              // последняя ошибка ИИ словами
+  const aiMasks = new Map();    // ключ маски -> маска ИИ
+  const aiWait = new Map();     // ключ -> Promise маски
+  const aiBlocked = new Set();  // модели, которые не скачались или не сработали: до действия человека - простой режим (без повторов по кругу)
   let busy = null;              // { ctl, text } - экспорт или пачка
   let exp = (() => { try { return { format: 'jpg', quality: 90, long: 'orig', ...JSON.parse(localStorage.getItem('fb.photoExport') || '{}') }; } catch { return { format: 'jpg', quality: 90, long: 'orig' }; } })();
   if (!PH.FORMATS.includes(exp.format)) exp.format = 'jpg';
@@ -128,6 +139,7 @@ export function createPhoto(root, { app, t, toast }) {
       </div>
       <aside class="ph-insp surface" id="phInsp">
         <div class="ph-tabs" role="tablist" id="phTabs">${TABS.map((k) => `<button type="button" role="tab" data-tab="${k}" data-t="ph.tab.${k}"></button>`).join('')}</div>
+        <div class="ph-ai-job" id="phAiJob" hidden><span id="phAiText"></span><progress id="phAiBar" max="1" value="0"></progress><button type="button" id="phAiCancel" data-t="ph.ai.cancel"></button></div>
         <div id="phPanel" class="ph-panel"></div>
       </aside>
     </div>
@@ -211,19 +223,119 @@ export function createPhoto(root, { app, t, toast }) {
 
   // ---------- сборка ----------
   // Маска переднего плана (фон - однотонный по краям кадра): для «Размытие фона» и «Убрать фон»
-  function maskFor(d, im) {
-    if (!d.cutout && !d.fx.blurBg) return null;
-    const key = JSON.stringify([im.width, im.height, d.rot, d.flipH, d.flipV, d.straighten, d.crop, d.heal]);
+  const baseOf = (d, im) => PH.renderPhoto({ ...d, color: {}, filter: null, lut: null, curve: null, fx: {}, cutout: false }, im);
+  const geoKey = (d, im) => JSON.stringify([im.width, im.height, d.rot, d.flipH, d.flipV, d.straighten, d.crop, d.heal]);
+  const useAi = () => desk() && aiPref.cut !== 'simple' && !aiBlocked.has(AI.CUT_MODEL[aiPref.cut]);
+  const aiKey = (d, im) => `${aiPref.cut}|${geoKey(d, im)}`;
+  // простая маска: фон однотонный по краям кадра (и запасной путь, когда ИИ недоступен)
+  function simpleMask(d, im) {
+    const key = geoKey(d, im);
     if (maskCache.key === key && maskCache.im === im) return maskCache.mask;
-    const base = PH.renderPhoto({ ...d, color: {}, filter: null, lut: null, curve: null, fx: {}, cutout: false }, im);
+    const base = baseOf(d, im);
     const cut = removeBackground(base, { tolerance: 14, feather: 2 });
     const mask = new Uint8Array(base.width * base.height);
     for (let i = 0; i < mask.length; i++) mask[i] = cut.data[i * 4 + 3];
     maskCache = { key, im, mask };
     return mask;
   }
-  function renderFull(d, im) {
-    const out = PH.renderPhoto(d, im, { mask: maskFor(d, im) });
+  // для просмотра: маска ИИ, если готова; пока считается - простая (ИИ дорисует)
+  function maskFor(d, im) {
+    if (!d.cutout && !d.fx.blurBg) return null;
+    if (useAi()) {
+      const key = aiKey(d, im);
+      if (aiMasks.has(key)) return aiMasks.get(key);
+      aiMask(d, im).then((m) => { if (m) draw(); });
+    }
+    return simpleMask(d, im);
+  }
+  // для сохранения: дождаться маски ИИ (не вышло - простая)
+  async function maskReady(d, im) {
+    if (!d.cutout && !d.fx.blurBg) return null;
+    return (useAi() && await aiMask(d, im)) || simpleMask(d, im);
+  }
+  function aiMask(d, im) {
+    const key = aiKey(d, im);
+    if (aiMasks.has(key)) return Promise.resolve(aiMasks.get(key));
+    if (aiWait.has(key)) return aiWait.get(key);
+    const model = AI.CUT_MODEL[aiPref.cut];
+    const run = (async () => {
+      if (!(await aiEnsure(model))) { aiBlocked.add(model); return null; }
+      const base = baseOf(d, im);
+      const id = `ai-cut-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const r = await window.formatbox.aiCutout({ id, model, input: AI.u2Input(base.data, base.width, base.height) });
+      if (!r.ok) { aiBlocked.add(model); aiFail(r.error); return null; }
+      const mask = AI.u2Mask(r.pred, AI.U2_SIZE, base.width, base.height);
+      if (aiMasks.size > 8) aiMasks.delete(aiMasks.keys().next().value);
+      aiMasks.set(key, mask);
+      root.dataset.aiMask = `${model}|${base.width}x${base.height}`;
+      return mask;
+    })().finally(() => aiWait.delete(key));
+    aiWait.set(key, run);
+    return run;
+  }
+  // ---------- ИИ: модели скачиваются при первом использовании, ход и отмена в панели ----------
+  async function aiRefresh() { if (desk()) { try { aiInfo = await window.formatbox.aiInfo(); } catch { aiInfo = null; } } return aiInfo; }
+  const aiReady = (model) => aiInfo?.models?.[model]?.state === 'ready';
+  let aiGetting = null;
+  async function aiEnsure(model) {
+    if (!aiInfo) await aiRefresh();
+    if (aiReady(model)) return true;
+    if (aiGetting?.model === model) return aiGetting.run;
+    if (aiGetting) await aiGetting.run.catch(() => {});
+    const id = `ai-get-${Date.now()}`;
+    aiJob = { id, model, p: 0 }; aiNote = ''; showAiJob();
+    const run = window.formatbox.aiGet({ id, model }).then(async (r) => {
+      await aiRefresh();
+      if (!r.ok) { aiFail(r.error); return false; }
+      return aiReady(model);
+    }).finally(() => { aiJob = null; aiGetting = null; showAiJob(); render(); });
+    aiGetting = { model, run };
+    return run;
+  }
+  function aiFail(error) {
+    const code = String(error || '').split(':')[0].trim();
+    aiNote = t(`ph.ai.err.${['offline', 'canceled', 'bad-hash', 'bad-size', 'http', 'no-model', 'esrgan-failed'].includes(code) ? code : 'other'}`);
+    root.dataset.aiError = code;
+    toast(aiNote);
+    render();
+  }
+  const mb = (b) => (b / 1048576).toLocaleString(document.documentElement.lang || 'ru', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  function showAiJob() {
+    const box = $('#phAiJob');
+    box.hidden = !aiJob;
+    if (!aiJob) return;
+    const size = aiInfo?.models?.[aiJob.model]?.size || 0;
+    $('#phAiText').textContent = aiJob.up ? t('ph.ai.upRun', { p: Math.round(aiJob.p * 100) }) : t('ph.ai.get', { name: t(`ph.ai.m.${aiJob.model}`), p: Math.round(aiJob.p * 100), got: mb(size * aiJob.p), size: mb(size) });
+    $('#phAiBar').value = aiJob.p;
+  }
+  window.formatbox?.onProgress?.(({ id, p }) => { if (aiJob && aiJob.id === id) { aiJob.p = p; showAiJob(); } });
+  $('#phAiCancel').addEventListener('click', () => { if (aiJob) window.formatbox.cancel(aiJob.id); });
+  function setAiPref(patch) {
+    aiPref = { ...aiPref, ...patch };
+    try { localStorage.setItem('fb.photoAi', JSON.stringify(aiPref)); } catch { /* приватный режим */ }
+    aiNote = ''; aiBlocked.clear(); render();
+  }
+  // ИИ-увеличение ×4 (Real-ESRGAN) и уменьшение до ×2; null - не вышло (тогда обычное плавное)
+  async function aiUpscale2(c) {
+    if (!(await aiEnsure('esrgan'))) return null;
+    const png = new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/png'))).arrayBuffer());
+    const id = `ai-up-${Date.now()}`;
+    aiJob = { id, model: 'esrgan', p: 0, up: true }; showAiJob();
+    try {
+      const r = await window.formatbox.aiUpscale({ id, png });
+      if (!r.ok) { aiFail(r.error); return null; }
+      const bmp = await createImageBitmap(new Blob([r.bytes], { type: 'image/png' }));
+      const big = document.createElement('canvas'); big.width = bmp.width; big.height = bmp.height;
+      const bg = big.getContext('2d', { willReadFrequently: true }); bg.drawImage(bmp, 0, 0);
+      const half = AI.halve(bg.getImageData(0, 0, big.width, big.height).data, big.width, big.height);
+      const out = document.createElement('canvas'); out.width = half.width; out.height = half.height;
+      out.getContext('2d').putImageData(new ImageData(half.data, half.width, half.height), 0, 0);
+      root.dataset.aiUp = `${c.width}x${c.height}->${out.width}x${out.height}`;
+      return out;
+    } finally { aiJob = null; showAiJob(); }
+  }
+  function renderFull(d, im, mask = maskFor(d, im)) {
+    const out = PH.renderPhoto(d, im, { mask });
     const c = document.createElement('canvas'); c.width = out.width; c.height = out.height;
     const cg = c.getContext('2d');
     cg.putImageData(new ImageData(out.data, out.width, out.height), 0, 0);
@@ -468,9 +580,17 @@ export function createPhoto(root, { app, t, toast }) {
       for (const k of ['sharpen', 'denoise', 'blurBg', 'vignette', 'grain']) box.append(slider(`ph.fx.${k}`, d.fx[k] || 0, 0, 100, (q, v) => PH.setFx(q, k, v), `phFx-${k}`));
       const cut = el('label', 'ed-ai-check');
       const c = document.createElement('input'); c.type = 'checkbox'; c.id = 'phCutout'; c.checked = d.cutout;
-      c.addEventListener('change', () => apply(PH.setCutout(D(), c.checked)));
+      c.addEventListener('change', () => { aiBlocked.clear(); aiNote = ''; apply(PH.setCutout(D(), c.checked)); });
       cut.append(c, el('span', '', t('ph.cutout')));
-      box.append(cut, el('p', 'dim ph-note', t('ph.cutoutHint')));
+      box.append(cut);
+      if (desk()) {
+        const mode = selIn(aiPref.cut, AI.CUT_MODES.map((m) => [m, t(`ph.ai.cut.${m}`)]), (v) => setAiPref({ cut: v }));
+        mode.id = 'phCutMode';
+        box.append(field('ph.ai.cutMode', mode));
+        const m = AI.CUT_MODEL[aiPref.cut];
+        box.append(el('p', 'dim ph-note', aiPref.cut === 'simple' ? t('ph.cutoutHint') : t(aiReady(m) ? 'ph.ai.cutReady' : 'ph.ai.cutFirst', { size: mb(aiInfo?.models?.[m]?.size || 0) })));
+      } else box.append(el('p', 'dim ph-note', `${t('ph.cutoutHint')} ${t('ph.ai.desktopOnly')}`));
+      if (aiNote) box.append(el('p', 'ed-ai-warn', aiNote));
     } else if (tab === 'layers') {
       const add = el('div', 'ed-acts');
       const addL = (kind, props) => { const r = PH.addLayer(D(), kind, props); if (r.id) { sel = r.id; tool = 'select'; apply(r.doc); } };
@@ -509,6 +629,14 @@ export function createPhoto(root, { app, t, toast }) {
       const long = selIn(exp.long, PH.LONG.map((v) => { const [w, hh] = PH.exportSize([w0, h0], v); return [v, `${v === 'orig' ? t('ph.long.orig') : v === 'x2' ? t('ph.long.x2') : v} - ${w}×${hh}`]; }), (v) => setExp({ long: v === 'orig' || v === 'x2' ? v : +v }));
       long.id = 'phLong';
       box.append(field('ph.long', long));
+      if (exp.long === 'x2' && desk()) {
+        const up = el('label', 'ed-ai-check');
+        const c = document.createElement('input'); c.type = 'checkbox'; c.id = 'phUpAi'; c.checked = aiPref.up;
+        c.addEventListener('change', () => setAiPref({ up: c.checked }));
+        up.append(c, el('span', '', t('ph.ai.up')));
+        box.append(up, el('p', 'dim ph-note', t(aiReady('esrgan') ? 'ph.ai.upReady' : 'ph.ai.upFirst', { size: mb(aiInfo?.models?.esrgan?.size || 0) })));
+        if (aiNote) box.append(el('p', 'ed-ai-warn', aiNote));
+      }
       const [w, hh] = PH.exportSize([w0, h0], exp.long);
       box.append(el('p', 'dim', t('ph.exportSum', { w, h: hh, fmt: exp.format.toUpperCase() })));
       if (exp.format === 'jpg' && (d.cutout)) box.append(el('p', 'ed-ai-warn', t('ph.jpgNoAlpha')));
@@ -567,10 +695,11 @@ export function createPhoto(root, { app, t, toast }) {
 
   // ---------- экспорт и пачка ----------
   async function encode(d, im) {
-    const c = renderFull(d, im);
+    const c = renderFull(d, im, await maskReady(d, im));
     const [w, hh] = PH.exportSize([c.width, c.height], exp.long);
     let out = c;
-    if (w !== c.width || hh !== c.height) { out = document.createElement('canvas'); out.width = w; out.height = hh; const og = out.getContext('2d'); og.imageSmoothingQuality = 'high'; og.drawImage(c, 0, 0, w, hh); }
+    if (exp.long === 'x2' && desk() && aiPref.up) out = (await aiUpscale2(c)) || c;
+    if (w !== out.width || hh !== out.height) { const from = out; out = document.createElement('canvas'); out.width = w; out.height = hh; const og = out.getContext('2d'); og.imageSmoothingQuality = 'high'; og.drawImage(from, 0, 0, w, hh); }
     if (exp.format === 'jpg') {
       // JPEG без прозрачности: под прозрачным - белый
       const f = document.createElement('canvas'); f.width = out.width; f.height = out.height;
@@ -650,6 +779,8 @@ export function createPhoto(root, { app, t, toast }) {
     render();
   }
 
+  if (desk()) aiRefresh().then(() => render());
+
   return {
     show: () => render(), relabel, openFile,
     // для законов
@@ -663,5 +794,8 @@ export function createPhoto(root, { app, t, toast }) {
     get preview() { return prev && { width: prev.width, height: prev.height }; },
     renderNow: () => drawNow(),
     exportBytes: async () => { const r = await encode(D(), src); return r; },
+    get aiPref() { return { ...aiPref }; },
+    get aiInfo() { return aiInfo; },
+    aiRefresh,
   };
 }

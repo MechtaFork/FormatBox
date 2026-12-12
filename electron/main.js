@@ -13,6 +13,8 @@ import { editExport } from './backend/editexport.js';
 import { makeProxy } from './backend/proxy.js';
 import { findWhisper, checkWhisper, modelDirs, listModels, loadSaved, saveSaved, transcribe, analyzePauses } from './backend/whisper.js';
 import { loadState, saveState, fitToDisplays } from './backend/window-state.js';
+import { ensureModel, modelsInfo, modelState, modelPath, MODELS } from './backend/aimodels.js';
+import { runU2, upscale4 } from './backend/aiphoto.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.join(HERE, '..', 'web');
@@ -104,6 +106,11 @@ async function whisperInfo() {
   return { whisper: tools.whisper ? { version: tools.whisper.version, name: path.basename(tools.whisper.bin) } : null, models: models.map((m) => ({ name: m.name, size: m.size })) };
 }
 
+const aiDir = () => process.env.FORMATBOX_AI_DIR || path.join(app.getPath('userData'), 'ai-models');
+const aiModel = (m) => { if (!['u2netp', 'u2net', 'esrgan'].includes(m)) throw new Error('unknown-model'); return m; };
+// для законов: свой список моделей (адреса локального сервера) - FORMATBOX_AI_CATALOG, файл JSON того же вида, что MODELS
+const aiCatalog = (() => { try { return process.env.FORMATBOX_AI_CATALOG ? JSON.parse(fs.readFileSync(process.env.FORMATBOX_AI_CATALOG, 'utf8')) : MODELS; } catch { return MODELS; } })();
+
 function registerIpc() {
   ipcMain.handle('fb:info', async () => {
     await toolsReady;
@@ -177,6 +184,18 @@ function registerIpc() {
     return transcribe({ whisper: tools.whisper, ffBin: await ffmpegBin(), models }, { project, sources: editSources(sources) }, { model, lang }, { signal, progress: progressSender(e, id) });
   }));
   ipcMain.handle('fb:pauses', (e, { id, project, sources }) => withJob(id, async (signal) => analyzePauses(await ffmpegBin(), { project, sources: editSources(sources) }, { signal, progress: progressSender(e, id) })));
+  // фоторедактор, ИИ офлайн: модели скачиваются при первом использовании (ход, отмена, сверка SHA-256), вне установщика
+  ipcMain.handle('fb:ai-info', () => ({ dir: aiDir(), models: modelsInfo(aiDir(), aiCatalog) }));
+  ipcMain.handle('fb:ai-get', (e, { id, model }) => withJob(id, async (signal) => { await ensureModel(aiDir(), aiModel(model), { fetchImpl: net.fetch, signal, progress: progressSender(e, id), catalog: aiCatalog }); return { state: 'ready' }; }));
+  ipcMain.handle('fb:ai-cutout', (e, { id, model, input }) => withJob(id, async () => {
+    const m = aiModel(model);
+    if (m === 'esrgan' || modelState(aiDir(), m, aiCatalog) !== 'ready') throw new Error('no-model');
+    return { pred: await runU2(modelPath(aiDir(), m, aiCatalog), input) };
+  }));
+  ipcMain.handle('fb:ai-upscale', (e, { id, png }) => withJob(id, async (signal) => {
+    if (modelState(aiDir(), 'esrgan', aiCatalog) !== 'ready') throw new Error('no-model');
+    return { bytes: await upscale4(modelPath(aiDir(), 'esrgan', aiCatalog), png, { signal, progress: progressSender(e, id) }) };
+  }));
   ipcMain.handle('fb:cancel', (e, id) => { jobs.get(id)?.abort(); return true; });
   // без исходного файла (текст в 3D) результат кладётся в выбранную папку или в «Документы»
   ipcMain.handle('fb:save', (e, { bytes, source, name, to, outDir, tag }) => {

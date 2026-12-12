@@ -55,7 +55,13 @@
       "LICENSE",
       "package.json",
       "!**/*.map",
-      "!web/vendor/**/*.d.ts"
+      "!web/vendor/**/*.d.ts",
+      "!node_modules/onnxruntime-node/bin/napi-v*/darwin/**",
+      "!node_modules/onnxruntime-node/bin/napi-v*/linux/**",
+      "!node_modules/onnxruntime-node/bin/napi-v*/win32/arm64/**"
+    ],
+    "asarUnpack": [
+      "node_modules/onnxruntime-node/bin/**"
     ],
     "electronLanguages": [
       "en-US",
@@ -92,5 +98,8 @@
       "createStartMenuShortcut": true,
       "shortcutName": "FormatBox"
     }
+  },
+  "dependencies": {
+    "onnxruntime-node": "1.31.1"
   }
 }
