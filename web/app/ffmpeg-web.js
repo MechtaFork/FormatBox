@@ -60,6 +60,9 @@ async function exec(inst, args, { signal, duration, onProgress }) {
     if (code !== 0) throw Object.assign(new Error('ffmpeg-failed'), { log: logTail });
   } catch (err) {
     if (signal?.aborted) throw new Error('canceled');
+    // сбой самого ffmpeg.wasm (RuntimeError: memory access out of bounds и т.п.) ломает экземпляр - следующий запуск
+    // должен начать с нового (12.12: после одного сбоя падали все следующие экспорты до перезагрузки страницы)
+    if (err?.message !== 'ffmpeg-failed') { killFfmpeg(); throw Object.assign(new Error('ffmpeg-crashed'), { log: String(err?.message || err) }); }
     throw err;
   } finally {
     signal?.removeEventListener('abort', stop);

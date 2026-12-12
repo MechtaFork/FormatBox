@@ -13,6 +13,7 @@ import * as FX from '../core/effects.js';
 import * as STK from '../core/stickers.js';
 import * as SND from '../core/audiofx.js';
 import * as CV from '../core/canvas.js';
+import * as EO from '../core/exportopts.js';
 import { thumbTimes, peaks, peakSlice, waveHeight, shuttle, keyAction, removeSelection, toggleSelect } from '../core/strip.js';
 import { enhanceAll, enhanceSelect, syncSelect } from './picker.js';
 
@@ -100,6 +101,9 @@ export function createEditor(root, { app, t, toast }) {
   let raf = 0;
   let last = 0;
   let exporting = false;
+  // этап 10: настройки экспорта (запоминаются) и отмена идущего
+  let exportOpts = (() => { try { return EO.cleanOpts(JSON.parse(localStorage.getItem('fb.exportOpts') || '{}')); } catch { return EO.cleanOpts(); } })();
+  let exportCtl = null;
   const media = new Map();      // ключ -> { file, url, kind, el, dur }
   let mediaSeq = 0;
   const thumbs = new Map();     // 'src@время' -> dataURL кадра (или '' пока ждёт)
@@ -139,9 +143,11 @@ export function createEditor(root, { app, t, toast }) {
       <span class="ed-aspect"><span class="dim" data-t="ed.aspect"></span><select id="edAspect" data-tt="ed.aspect"><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="1:1">1:1</option><option value="4:5">4:5</option><option value="21:9">21:9</option><option value="custom" data-t="ed.aspectCustom"></option></select></span>
       <span class="ed-zoom"><button type="button" id="edZoomOut" class="icon" data-tt="ed.zoomOut">−</button><button type="button" id="edZoomIn" class="icon" data-tt="ed.zoomIn">+</button></span>
       <span class="ed-proj">
-        <button type="button" id="edOpen" data-t="ed.open" data-tt="ed.openTip"></button>
-        <button type="button" id="edSave" data-t="ed.save" data-tt="ed.saveTip"></button>
-        <button type="button" id="edExport" class="primary" data-t="ed.export"></button>
+        <button type="button" id="edOpen" class="icon" data-tt="ed.openTip"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M1.8 4.2V12.6h11.4l1.4-5.4H4.2L2.8 12.6M1.8 4.2h4l1.4 1.4h5.4v1.6"/></svg></button>
+        <button type="button" id="edSave" class="icon" data-tt="ed.saveTip"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M2.5 2.5h8.6l2.4 2.4v8.6h-11z"/><path d="M5 2.5v3.4h5.4V2.5M4.8 13.5V9.2h6.4v4.3"/></svg></button>
+        <button type="button" id="edExportOpts" class="icon" data-tt="ed.exportOpts" aria-haspopup="true" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 4h7M12 4h2M2 12h2M7 12h7"/><circle cx="10.5" cy="4" r="1.6"/><circle cx="5.5" cy="12" r="1.6"/></svg></button>
+        <button type="button" id="edExportCancel" class="icon" data-tt="ed.exportCancel" hidden>✕</button>
+        <button type="button" id="edExport" class="primary"></button>
       </span>
     </div>
     <div class="ed-timeline surface ed-tl" id="edTimeline">
@@ -157,6 +163,7 @@ export function createEditor(root, { app, t, toast }) {
     <input type="file" id="edMusic" accept="audio/*" multiple hidden>
     <input type="file" id="edOverlayFile" accept="video/*,image/*" multiple hidden>
     <input type="file" id="edBgFile" accept="image/*" hidden>
+    <div class="ed-exportbox" id="edExportBox" role="dialog" hidden></div>
     <div class="ed-stickers" id="edStickers" role="dialog" hidden></div>
     <input type="file" id="edProj" accept=".fbproj,.json,application/json" hidden>
     <input type="file" id="edLutFile" accept=".cube" hidden>`;
@@ -1501,6 +1508,9 @@ export function createEditor(root, { app, t, toast }) {
     $('#edDelete').disabled = !sels.length;
     $('#edSplit').disabled = T.splitAt(P(), time) === P();
     $('#edExport').disabled = exporting || !(T.duration(P()) > 0);
+    if (!exporting) $('#edExport').textContent = exportLabel();
+    $('#edExportCancel').hidden = !exporting;
+    $('#edExportOpts').hidden = exporting;
     $('#edZoomOut').disabled = zoom <= 1;
     renderTimeline();
     renderInspector();
@@ -1533,6 +1543,9 @@ export function createEditor(root, { app, t, toast }) {
     const miss = T.missingSources(p);
     if (miss.length) { toast(t('ed.missing', { names: miss.join(', ') })); return; }
     exporting = true;
+    // остановить можно сразу, ещё пока читаются файлы (12.12: щелчок до запуска ffmpeg пропадал)
+    exportCtl = new AbortController();
+    const signal = exportCtl.signal;
     render();
     try {
       const { ffmpegRun, ffmpegHasAudio } = await import('./ffmpeg-web.js');
@@ -1575,14 +1588,16 @@ export function createEditor(root, { app, t, toast }) {
       for (const [i, x] of p.text.entries()) { const name = `tx${i}.png`; files.push({ name, bytes: await textPng(x) }); names.text.push(name); }
       // LUT клипов - своими файлами с силой клипа (имена знает план)
       for (const f of COL.lutFiles(q)) files.push({ name: f.name, bytes: new TextEncoder().encode(f.text) });
-      const plan = exportPlan(q, names, { output: 'edit.mp4' });
-      const res = await ffmpegRun(files, plan.args, 'edit.mp4', { duration: plan.duration, progress: (v) => { $('#edExport').textContent = t('ed.exporting', { p: Math.round(v * 100) }); } });
+      const ext = EO.extOf(exportOpts);
+      const plan = exportPlan(q, names, { output: `edit.${ext}`, ...exportOpts });
+      if (signal.aborted) throw new Error('canceled');
+      const res = await ffmpegRun(files, plan.args, `edit.${ext}`, { signal, duration: plan.duration, progress: (v) => { $('#edExport').textContent = t('ed.exporting', { p: Math.round(v * 100) }); root.dataset.exportProgress = String(v); } });
       // сохранение по общему закону имён: «имя-edit.mp4»; браузер - скачивание (или выбранная папка), ПК - рядом
       // с первым клипом или в выбранной папке
       const first = p.video[0] ? media.get(p.video[0].src) : (p.audio[0] ? media.get(p.audio[0].src) : null);
       const pseudo = { name: p.video[0]?.name || p.audio[0]?.name || 'video.mp4', src: first?.path ? { path: first.path } : {} };
-      const out = await app.platform.save(pseudo, res.bytes, 'mp4', 'edit');
-      const blob = new Blob([res.bytes], { type: 'video/mp4' });
+      const out = await app.platform.save(pseudo, res.bytes, ext, 'edit');
+      const blob = new Blob([res.bytes], { type: EXPORT_MIME[ext] || 'application/octet-stream' });
       if (out.url) download(out.name, blob);
       root.dataset.exported = String(res.bytes.length);
       root.dataset.exportName = out.name;
@@ -1591,13 +1606,76 @@ export function createEditor(root, { app, t, toast }) {
       if (out.url) URL.revokeObjectURL(out.url);
       toast(t('ed.exported', { name: out.name }));
     } catch (e) {
-      toast(t(`err.${e.message}`) === `err.${e.message}` ? e.message : t(`err.${e.message}`));
+      // сообщение есть всегда (12.12: ошибка без текста давала пустую подсказку)
+      const msg = (e && e.message) || String(e || '') || 'ffmpeg-failed';
+      if (msg === 'canceled') toast(t('ed.exportCanceled'));
+      else toast(t(`err.${msg}`) === `err.${msg}` ? msg : t(`err.${msg}`));
+      root.dataset.exportError = msg;
+      if (e?.log) root.dataset.exportLog = String(e.log).slice(-2000);
     } finally {
       exporting = false;
-      $('#edExport').textContent = t('ed.export');
+      exportCtl = null;
       render();
     }
   }
+
+  // Этап 10. Настройки экспорта: формат, разрешение, кадров в секунду, качество; запоминаются; отмена идущего
+  const EXPORT_MIME = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', gif: 'image/gif', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4' };
+  const exportLabel = () => `${t('ed.export')} ${exportOpts.format.toUpperCase()}`;
+  const exportBox = $('#edExportBox');
+  function setExportOpts(patch) {
+    exportOpts = EO.cleanOpts({ ...exportOpts, ...patch });
+    try { localStorage.setItem('fb.exportOpts', JSON.stringify(exportOpts)); } catch { /* приватный режим */ }
+    renderExportBox();
+    render();
+  }
+  function renderExportBox() {
+    exportBox.textContent = '';
+    const h4 = document.createElement('h4'); h4.className = 'ed-sub'; h4.textContent = t('ed.exportOpts');
+    const frame = CV.frameSize(P());
+    const audio = EO.isAudioOnly(exportOpts);
+    const fmt = selIn(exportOpts.format, EO.FORMATS.map((f) => [f, `ed.fmt.${f}`]), (v) => setExportOpts({ format: v }));
+    fmt.id = 'edExportFormat';
+    exportBox.append(h4, field('ed.fmt', fmt));
+    if (!audio) {
+      const res = selIn(String(exportOpts.res), EO.RES.map((r) => [String(r), r === 'project' ? 'ed.res.project' : `ed.res.${r}`]), (v) => setExportOpts({ res: v === 'project' ? v : +v }));
+      res.id = 'edExportRes';
+      // в подпись варианта - готовый размер
+      for (const o of res.options) { const [w, h] = EO.outSize(frame, { ...exportOpts, res: o.value === 'project' ? 'project' : +o.value }); o.textContent += ` - ${w}×${h}`; }
+      const fps = selIn(String(exportOpts.fps), EO.FPS.map((f) => [String(f), 'ed.fpsN']), (v) => setExportOpts({ fps: +v }));
+      for (const o of fps.options) o.textContent = t('ed.fpsN', { n: o.value });
+      fps.id = 'edExportFps';
+      exportBox.append(field('ed.res', res), field('ed.fps', fps));
+    }
+    if (exportOpts.format !== 'wav') {
+      const q = selIn(exportOpts.quality, EO.QUALITY.map((k) => [k, `ed.q.${k}`]), (v) => setExportOpts({ quality: v }));
+      q.id = 'edExportQuality';
+      exportBox.append(field('ed.quality', q));
+    }
+    const [w, h] = EO.outSize(frame, exportOpts);
+    const sum = document.createElement('p'); sum.className = 'dim'; sum.id = 'edExportSum';
+    sum.textContent = audio ? t('ed.exportSumAudio', { fmt: exportOpts.format.toUpperCase() }) : t('ed.exportSum', { w, h, fps: EO.outFps(exportOpts), fmt: exportOpts.format.toUpperCase() });
+    exportBox.append(sum);
+    enhanceAll(exportBox);
+  }
+  $('#edExportOpts').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = exportBox.hidden;
+    if (open) renderExportBox();
+    exportBox.hidden = !open;
+    $('#edExportOpts').setAttribute('aria-expanded', String(open));
+    if (open) {
+      const r = $('#edExportOpts').getBoundingClientRect(), bw = exportBox.offsetWidth, bh = exportBox.offsetHeight;
+      exportBox.style.left = `${Math.max(8, Math.min(innerWidth - bw - 8, r.right - bw))}px`;
+      exportBox.style.top = `${Math.max(8, r.top - bh - 8)}px`;
+    }
+  });
+  document.addEventListener('click', (e) => {
+    const path = e.composedPath();
+    // списки внутри окна открываются своим всплывающим окном (.dd-pop) - щелчок по ним окно не закрывает
+    if (!exportBox.hidden && !path.includes(exportBox) && !path.includes($('#edExportOpts')) && !path.some((n) => n.classList?.contains('dd-pop'))) { exportBox.hidden = true; $('#edExportOpts').setAttribute('aria-expanded', 'false'); }
+  });
+  $('#edExportCancel').addEventListener('click', () => exportCtl?.abort());
 
   // ---------- мышь в просмотре ----------
   // Щелчок по картинке выбирает то, что сверху (поверх, потом главный клип); тянуть - место (x, y), колёсико над

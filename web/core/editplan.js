@@ -8,6 +8,7 @@ import { colorFilters, lutName } from './color.js';
 import { isAnimated, animSpans, needsScale, needsSlide, animExpr, textCenter } from './text.js';
 import { effectSegs } from './effects.js';
 import { soundFilters, normFilter } from './audiofx.js';
+import { cleanOpts, outSize, outputArgs, isAudioOnly, GIF_FPS } from './exportopts.js';
 
 // Этап 4 (ключевые кадры): кадр предмета с движением - слой во весь кадр. Исходник вписывается в кадр, кладётся на
 // прозрачное поле на 2 px шире с каждой стороны (край не тянется), perspective с eval=frame переносит углы поля туда,
@@ -91,7 +92,10 @@ export function atempoChain(speed) {
 // files: { video: [имя на клип], overlay: [имя на предмет поверх], audio: [имя на кусок звука], text: [PNG во весь кадр
 // на подпись] }. Дорожки: заглушённая - без звука, скрытая - без картинки (главная - чёрный кадр той же длины),
 // громкость дорожки множится на громкость предмета; у клипа с отделённым звуком (audioOff) свой звук - тишина.
-export function exportPlan(p, files, { fps = 30, crf = 23, output = 'out.mp4' } = {}) {
+export function exportPlan(p, files, { fps: fps0 = 30, crf, output = 'out.mp4', format, res, quality } = {}) {
+  // этап 10: формат, разрешение, качество; у GIF частота с потолком (core/exportopts.js)
+  const opts = cleanOpts({ format, res, quality, fps: fps0 });
+  const fps = opts.format === 'gif' ? Math.min(fps0, GIF_FPS) : fps0;
   const [w, h] = frameSize(p);
   const bg = bgOf(p);
   const total = duration(p);
@@ -284,8 +288,18 @@ export function exportPlan(p, files, { fps = 30, crf = 23, output = 'out.mp4' } 
     v = `vt${k}`;
   });
 
-  args.push('-filter_complex', graph.join(';'), '-map', `[${v}]`, '-map', '[aout]',
-    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf), '-pix_fmt', 'yuv420p',
-    '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-t', r3(total), output);
-  return { args, duration: total, width: w, height: h, inputs: n };
+  // размер готового видео; GIF - своя палитра, без звука; только звук - картинка в никуда
+  const [ow, oh] = outSize([w, h], opts);
+  let vo = v, ao = 'aout';
+  if (ow !== w || oh !== h) { graph.push(`[${v}]scale=${ow}:${oh}:flags=lanczos,setsar=1[vo]`); vo = 'vo'; }
+  if (opts.format === 'gif') {
+    graph.push(`[${vo}]split[gp1][gp2]`, '[gp1]palettegen=stats_mode=diff[gpal]', '[gp2][gpal]paletteuse=dither=bayer:bayer_scale=4[vg]', '[aout]anullsink');
+    vo = 'vg'; ao = null;
+  }
+  if (isAudioOnly(opts)) { graph.push(`[${vo}]nullsink`); vo = null; }
+  const out = outputArgs(opts, vo, ao);
+  // crf числом (законы и старые вызовы) - вместо качества
+  if (crf != null && out.includes('-crf')) out[out.indexOf('-crf') + 1] = String(crf);
+  args.push('-filter_complex', graph.join(';'), ...out, '-t', r3(total), output);
+  return { args, duration: total, width: ow, height: oh, frame: [w, h], format: opts.format, inputs: n };
 }

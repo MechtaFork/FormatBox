@@ -52,7 +52,7 @@ const RU = [
       '«+ Текст» - подпись на дорожке «Текст»: «Текст подписи», «Показать с, с», «До, с», «Размер», «Цвет», «Место» («Сверху», «По центру», «Снизу») и «Шрифт». Края подписи тоже тянутся мышью.',
       '«Кадр»: 16:9 (обычное видео), 9:16 (для телефона, вертикальное), 1:1 (квадрат). Картинка вписывается целиком, по краям - чёрные поля.',
       '«Отменить» и «Повторить» (Ctrl+Z, Ctrl+Y) - любая правка. «Сохранить» кладёт файл проекта .fbproj (без самих видео), «Открыть» возвращает его - потом добавьте те же файлы, клипы найдут их по имени.',
-      '«Экспорт MP4» собирает видео (это может занять время) и скачивает его. Просмотр - кнопкой ▶ или пробелом, ползунок и стрелки двигают время.',
+      '«Экспорт MP4» собирает видео (это может занять время) и скачивает его; на кнопке - ход в процентах, рядом ✕ «Остановить экспорт». Кнопка с ползунками слева от неё - «Настройки экспорта» (запоминаются): «Формат» - «MP4 (видео)», «WEBM (видео)», «MOV (видео)», «GIF (без звука)», «MP3 (только звук)», «WAV (только звук)», «M4A (только звук)»; «Разрешение» - «Как у проекта», 720p, 1080p, 1440p, 4K (по короткой стороне, длинная - не больше 4096); «Кадров в секунду» - от 24 до 60; «Качество» - «Высокое», «Обычное», «Меньше файл»; ниже - каким выйдет готовое видео. У GIF размер и частота с потолком (480 точек по короткой стороне, 12,5 к/с), иначе файл огромный; на кнопке тогда «Экспорт GIF». Просмотр - кнопкой ▶ или пробелом, ползунок и стрелки двигают время.',
     ] },
   ] },
   { id: 'presets', title: 'Готовые наборы', text: [
@@ -213,7 +213,7 @@ const EN = [
       '«+ Text» - a caption on the «Text» track: «Caption text», «Show from, s», «Until, s», «Size», «Colour», «Position» («Top», «Centre», «Bottom») and «Font». Caption edges can be dragged too.',
       '«Frame»: 16:9 (usual video), 9:16 (vertical, for phones), 1:1 (square). The picture fits whole, with black bars at the sides.',
       '«Undo» and «Redo» (Ctrl+Z, Ctrl+Y) - any change. «Save» writes a .fbproj project file (without the videos), «Open» brings it back - then add the same files and the clips find them by name.',
-      '«Export MP4» builds the video (it may take a while) and downloads it. Preview - the ▶ button or Space; the slider and arrow keys move the time.',
+      '«Export MP4» builds the video (it may take a while) and downloads it; the button shows the progress, next to it ✕ «Stop export». The slider button left of it is «Export settings» (remembered): «Format» - «MP4 (video)», «WEBM (video)», «MOV (video)», «GIF (no sound)», «MP3 (sound only)», «WAV (sound only)», «M4A (sound only)»; «Resolution» - «As the project», 720p, 1080p, 1440p, 4K (by the short side, the long side at most 4096); «Frames per second» - 24 to 60; «Quality» - «High», «Normal», «Smaller file»; below - what the finished video will be. GIF size and rate are capped (480 points on the short side, 12.5 fps), otherwise the file is huge; the button then says «Export GIF». Preview - the ▶ button or Space; the slider and arrow keys move the time.',
     ] },
   ] },
   { id: 'presets', title: 'Presets', text: [
