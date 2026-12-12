@@ -182,3 +182,36 @@ test('галочки списков в свойствах редактора: >=
   expect(list.length, 'плавность и наложение').toBeGreaterThanOrEqual(2);
   for (const a of list) { expect(a.right).toBeGreaterThanOrEqual(20); expect(a.gap).toBeGreaterThanOrEqual(10); expect(a.inside).toBe(true); }
 });
+
+test('экспорт в браузере (ffmpeg.wasm) с ключами: MP4 собирается, «поверх» в готовом видео там же, где в просмотре', async ({ page }) => {
+  test.setTimeout(300000);
+  await load(page);
+  await overlay(page);
+  await seek(page, 0.2);
+  await setField(page, 'x', 25);
+  await page.locator('#edKey').click();
+  await seek(page, 2.2);
+  await setField(page, 'x', 75);
+  await setField(page, 'angle', 30);
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 280000 }), page.click('#edExport')]);
+  expect(download.suggestedFilename()).toMatch(/\.mp4$/);
+  // кадры готового видео: яркая точка там, где «поверх» (главная скрыта - фон чёрный)
+  const probe = await E(page, async (url) => {
+    const v = document.createElement('video');
+    v.src = url; v.muted = true;
+    await new Promise((r) => { v.onloadeddata = r; });
+    const cv = document.createElement('canvas'); cv.width = 320; cv.height = 180;
+    const g = cv.getContext('2d');
+    const at = async (t) => {
+      await new Promise((r) => { v.onseeked = r; v.currentTime = t; });
+      g.drawImage(v, 0, 0, 320, 180);
+      const lum = (fx, fy) => { const d = g.getImageData(Math.round(fx * 320), Math.round(fy * 180), 1, 1).data; return d[0] + d[1] + d[2]; };
+      return [lum(0.25, 0.5), lum(0.5, 0.5), lum(0.75, 0.5)];
+    };
+    return { d: v.duration, a: await at(0.25), b: await at(2.15) };
+  }, await E(page, () => document.querySelector('#editorRoot').dataset.exportUrl));
+  expect(probe.a[0]).toBeGreaterThan(60);
+  expect(probe.a[2]).toBeLessThan(40);
+  expect(probe.b[2]).toBeGreaterThan(60);
+  expect(probe.b[0]).toBeLessThan(40);
+});
