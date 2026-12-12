@@ -10,4 +10,6 @@ export const windowMutants = [
   // 12.12: мутант «flex-direction: row» равносилен - поле во всю ширину ячейки всё равно переносится под подпись
   { name: 'ux3 win: wide labels spill', file: 'web/app.css', from: '.job-settings .group.g-trim .field > label { min-width: 0;', to: '.job-settings .group.g-trim .field > label { min-width: 190px;', app, grep: '«Обрезать края» 1400' },
   { name: 'ux3 win: group class lost', file: 'web/app/panel.js', from: "class: `group g-${g.split('.').pop()}`", to: "class: 'group'", app, grep: '«Обрезать края» 1400' },
+  { name: 'ux3 win: system scrollbars', file: 'web/app.css', from: "* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 28%, transparent) transparent; }", to: '', app, grep: 'полосы прокрутки в цвет темы glass' },
+  { name: 'ux3 win: dark theme light scheme', file: 'web/app.css', from: ':root { color-scheme: dark; }', to: '', app, grep: 'полосы прокрутки в цвет темы night' },
 ];

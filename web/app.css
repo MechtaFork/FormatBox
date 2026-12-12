@@ -736,3 +736,11 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .ph-ai-job span { flex: 1 1 100%; }
 .ph-ai-job progress { flex: 1 1 120px; height: 8px; accent-color: var(--accent); }
 .ph-ai-job button { min-height: 30px; padding: 2px 12px; }
+/* полосы прокрутки в цвет темы: системные белые со стрелками резали тёмные темы (свойства фоторедактора в ПК-версии) */
+:root { color-scheme: dark; }
+:root[data-theme="light"] { color-scheme: light; }
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 28%, transparent) transparent; }
+/* ход скачивания модели: заметная полоса в цвет темы, а не серая системная */
+.ph-ai-job progress { -webkit-appearance: none; appearance: none; border: 0; border-radius: 4px; overflow: hidden; background: var(--glass-bg-strong); }
+.ph-ai-job progress::-webkit-progress-bar { background: var(--glass-bg-strong); border-radius: 4px; }
+.ph-ai-job progress::-webkit-progress-value { background: linear-gradient(90deg, var(--accent), var(--accent-2)); border-radius: 4px; }

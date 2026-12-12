@@ -87,3 +87,13 @@ test('«Кусок, секунды» у видео: «с» и «по» в оди
   expect(f[0].top).toBe(f[1].top);
   for (const x of f) { expect(x.lb).toBeLessThanOrEqual(x.top + 0.5); expect(x.lr).toBeLessThanOrEqual(x.right + 0.5); }
 });
+
+for (const [theme, scheme] of [['glass', 'dark'], ['formal', 'dark'], ['night', 'dark'], ['warm', 'dark'], ['light', 'light']]) {
+  test(`полосы прокрутки в цвет темы ${theme}: схема ${scheme}, тонкие, свой цвет (не белые системные)`, async ({ page }) => {
+    await openApp(page, { theme, query: 'view=photo' });
+    const r = await E(page, () => { const cs = getComputedStyle(document.querySelector('#phInsp')); return { scheme: getComputedStyle(document.documentElement).colorScheme, w: cs.scrollbarWidth, c: cs.scrollbarColor }; });
+    expect(r.scheme).toBe(scheme);
+    expect(r.w).toBe('thin');
+    expect(r.c).not.toBe('auto');
+  });
+}
