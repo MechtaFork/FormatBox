@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import crypto from 'node:crypto';
 import { launch, workDir, addPaths } from './helpers.js';
 import { setOpt, runSelected } from '../web/helpers.js';
@@ -202,5 +203,29 @@ test('ПК, видеоредактор: экспорт родным ffmpeg - 108
   const evil = await page.evaluate(async () => window.formatbox.editExport({ id: 'x1', project: '{}', sources: { video: ['C:/Windows/win.ini'], overlay: [], audio: [] }, texts: [], opts: {} }));
   expect(evil.ok).toBe(false);
   expect(evil.error).toMatch(/not-allowed/);
+  await app.close();
+});
+
+test('ПК, видеоредактор: видео больше 1080p в просмотре - прокси 540p в своём кэше, экспорт из исходника', async () => {
+  test.setTimeout(240000);
+  const proxies = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-proxy-'));
+  const { app, page } = await launch({ env: { FORMATBOX_PROXY_DIR: proxies } });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-work-'));
+  const big = path.join(dir, 'big.mp4');
+  const { findFfmpeg } = await import('../../electron/backend/ffmpeg.js');
+  const { spawnSync } = await import('node:child_process');
+  const ff = await findFfmpeg();
+  expect(spawnSync(ff.bin, ['-hide_banner', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=2560x1440:d=2:r=25', '-f', 'lavfi', '-i', 'sine=d=2', '-shortest', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', big]).status).toBe(0);
+  await page.click('#tabEditor');
+  await page.setInputFiles('#edFile', [big]);
+  await page.waitForFunction(() => document.querySelector('#editorRoot').dataset.proxies === '1', null, { timeout: 120000 });
+  const files = fs.readdirSync(proxies).filter((n) => n.endsWith('.mp4'));
+  expect(files.length).toBe(1);
+  expect(spawnSync(ff.bin, ['-hide_banner', '-i', path.join(proxies, files[0])], { encoding: 'utf8' }).stderr).toMatch(/960x540/);
+  await page.click('#edExport');
+  await page.waitForFunction(() => document.querySelector('#editorRoot').dataset.exportPath, null, { timeout: 200000 });
+  const out = await page.evaluate(() => document.querySelector('#editorRoot').dataset.exportPath);
+  // экспорт собирается: в план главного процесса идут пути исходников (копия - только для просмотра окна)
+  expect(spawnSync(ff.bin, ['-hide_banner', '-i', out], { encoding: 'utf8' }).stderr).toMatch(/1280x720/);
   await app.close();
 });

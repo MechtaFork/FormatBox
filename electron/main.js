@@ -10,6 +10,7 @@ import { saveBytes } from './backend/files.js';
 import { createGuard, checkTarget, checkTag } from './backend/guard.js';
 import { extractTo } from './backend/extract.js';
 import { editExport } from './backend/editexport.js';
+import { makeProxy } from './backend/proxy.js';
 import { loadState, saveState, fitToDisplays } from './backend/window-state.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -140,6 +141,13 @@ function registerIpc() {
     const dir = guard.outDir(outDir);
     const source = first || path.join(dir || app.getPath('documents'), 'video.mp4');
     return done(await editExport(await ffmpegBin(), { project, sources: src, texts: (texts || []).map((x) => ({ bytes: x.bytes })), opts, out: { dir, source } }, { signal, progress: progressSender(e, id) }));
+  }));
+  // прокси тяжёлого видео: только для разрешённого файла; копию окно читает через fb:read (путь разрешается)
+  ipcMain.handle('fb:proxy', (e, { id, input }) => withJob(id, async (signal) => {
+    const dir = process.env.FORMATBOX_PROXY_DIR || path.join(app.getPath('userData'), 'proxies');
+    const res = await makeProxy(await ffmpegBin(), guard.file(input), dir, { signal, progress: progressSender(e, id) });
+    guard.allowFile(res.path);
+    return res;
   }));
   ipcMain.handle('fb:cancel', (e, id) => { jobs.get(id)?.abort(); return true; });
   // без исходного файла (текст в 3D) результат кладётся в выбранную папку или в «Документы»

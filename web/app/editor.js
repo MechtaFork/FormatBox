@@ -320,6 +320,7 @@ export function createEditor(root, { app, t, toast }) {
       try {
         const key = await loadMedia(file, kind);
         media.get(key).path = srcPath;
+        maybeProxy(key);
         if (missing) { p = T.attachSource(p, file.name, key); continue; }
         if (kind === 'audio') p = T.addAudio(p, { src: key, name: file.name, dur: media.get(key).dur, start: 0 });
         else if (overlay) p = K.addOverlay(p, { src: key, name: file.name, kind, dur: media.get(key).dur }, { track: overlayTarget(p), start: time });
@@ -382,6 +383,24 @@ export function createEditor(root, { app, t, toast }) {
       q = T.attachSource(q, name, key);
     }
     return q;
+  }
+
+  // Этап 11б. ПК: видео больше 1080p в просмотре заменяется прокси-копией 540p (плавно); экспорт - из исходника
+  const PROXY_PIXELS = 1920 * 1080;
+  async function maybeProxy(key) {
+    const m = media.get(key);
+    if (!m || m.kind !== 'video' || !m.path || !app.platform.proxy || !(m.el.videoWidth * m.el.videoHeight > PROXY_PIXELS)) return;
+    m.proxy = 'wait';
+    root.dataset.proxyWait = String((+root.dataset.proxyWait || 0) + 1);
+    try {
+      const r = await app.platform.proxy(m.path, {});
+      const url = URL.createObjectURL(new Blob([r.bytes], { type: 'video/mp4' }));
+      const t0 = m.el.currentTime;
+      m.el.src = url;
+      m.el.addEventListener('loadedmetadata', () => { try { m.el.currentTime = t0; } catch { /* ещё не готов */ } draw(); }, { once: true });
+      m.proxy = r.path;
+      root.dataset.proxies = String((+root.dataset.proxies || 0) + 1);
+    } catch { m.proxy = null; }
   }
 
   // Куда класть «поверх»: выбранная дорожка поверх, если не заперта, иначе первая незапертая (нет - новая)

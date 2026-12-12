@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('formatbox', {
   decode: (job) => ipcRenderer.invoke('fb:decode', job),
   office: (job) => ipcRenderer.invoke('fb:office', job),
   editExport: (job) => ipcRenderer.invoke('fb:edit-export', job),
+  proxy: (job) => ipcRenderer.invoke('fb:proxy', job),
   cancel: (id) => ipcRenderer.invoke('fb:cancel', id),
   save: (msg) => ipcRenderer.invoke('fb:save', msg),
   extract: (msg) => ipcRenderer.invoke('fb:extract', msg),
