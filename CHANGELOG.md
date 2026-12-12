@@ -4,6 +4,14 @@
 
 First version, written in one go in the cloud; waits for Alexey's check on a real computer.
 
+- 13.12 (П-705, Alexey's notes of 12.12): the 10 Paint themes instead of the old five (one source - Paint
+  `tools/themes/export.mjs formatbox`; MechtaFork dark by default; an old saved theme moves to the closest new one);
+  theme picker as cards with a mini FormatBox window in each theme's colors, keyboard arrows, "Theme effects" switch
+  (snow, frost and scanlines never cover the preview, tracks or canvas); retro themes get real windows (Retro 95,
+  Macintosh 84). Start screen: four equal modes with pictures and features, a file dropped on a card opens in that
+  mode; each mode has its own header and a mode switch. Empty video editor: frame format cards and main actions;
+  empty photo editor: what each tab does. Video editor: own track scroll bar under the timeline (drag to scroll, drag
+  the ends to zoom, click to jump). List chevrons 14 px from the edge.
 - 12.12 (П-695): video editor - "Split by scenes", "Frame by person (AI)" 16:9 -> 9:16 (desktop), "Stabilize"
   (desktop: two vidstab passes; browser: deshake), "Remove background (AI)" for an overlay clip (desktop: u2netp frame
   by frame into a transparent WebM copy, the main track shows through).
@@ -49,5 +57,5 @@ First version, written in one go in the cloud; waits for Alexey's check on a rea
 - Archives: ZIP, 7z, TAR, TAR.GZ pack and unpack; RAR, XZ, BZ2 unpack.
 - 3D: STL, OBJ, 3MF, PLY, GLB; repair, decimation, units, weight and cost, preview; lithophane, relief, silhouette
   (keychain, sign, cookie cutter, stencil), color layers with M600, text to 3D.
-- Queue with cancel, presets, five themes, Russian and English, narrow window, desktop window remembers its size.
+- Queue with cancel, presets, 10 themes, Russian and English, narrow window, desktop window remembers its size.
 - Tests: laws with seeds, branch coverage gate, mutants, Playwright for the web and Electron.
