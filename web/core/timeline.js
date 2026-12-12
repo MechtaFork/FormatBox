@@ -12,12 +12,13 @@ import { curveFactor, srcAt, cleanFx, DEFAULT_FX, fx } from './clipfx.js';
 import { cleanKf, propsOf } from './keys.js';
 import { cleanLuts, cleanClipColor } from './color.js';
 import { FONTS as TEXT_FONTS, cleanStyle, TEXT_STYLE, TEMPLATES } from './text.js';
+import { TRANSITIONS as TR_LIST, normalize as normTrans } from './transitions.js';
 
 export const MIN_LEN = 0.1;            // короче клип не обрезать
 export const IMAGE_LEN = 3;            // картинка по умолчанию, с
 export const IMAGE_MAX = 600;          // картинку можно растянуть до 10 мин
 export const SPEEDS = [0.25, 4];
-export const TRANSITIONS = ['fade', 'slide'];
+export const TRANSITIONS = TR_LIST;        // этап 7: 24 перехода xfade (core/transitions.js)
 export const TRANS_MAX = 2;
 export const ASPECTS = { '16:9': [1280, 720], '9:16': [720, 1280], '1:1': [1080, 1080] };
 export const TEXT_POS = ['top', 'center', 'bottom'];
@@ -163,7 +164,8 @@ export function setClipVolume(p, id, v) {
 export function setTransition(p, id, type, dur = 0.5) {
   const i = p.video.findIndex((c) => c.id === id);
   if (i <= 0) return p;                                   // у первого клипа перехода нет
-  const t = TRANSITIONS.includes(type) ? { type, dur: clamp(num(dur, 0.5), 0.1, TRANS_MAX) } : null;
+  const tt = normTrans(type);
+  const t = tt ? { type: tt, dur: clamp(num(dur, 0.5), 0.1, TRANS_MAX) } : null;
   return mapClip(p, id, (c) => ({ ...c, trans: t }));
 }
 

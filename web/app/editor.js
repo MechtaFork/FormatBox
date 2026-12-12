@@ -8,6 +8,7 @@ import * as F from '../core/clipfx.js';
 import * as KF from '../core/keys.js';
 import * as COL from '../core/color.js';
 import * as TX from '../core/text.js';
+import * as TR from '../core/transitions.js';
 import { thumbTimes, peaks, peakSlice, waveHeight, shuttle, keyAction, removeSelection, toggleSelect } from '../core/strip.js';
 import { enhanceAll } from './picker.js';
 
@@ -339,7 +340,7 @@ export function createEditor(root, { app, t, toast }) {
   // прямоугольник frameRect, что и в экспорте); у «поверх» ещё хромакей и режим наложения
   const COMPOSITE = { normal: 'source-over', multiply: 'multiply', screen: 'screen', overlay: 'overlay', darken: 'darken', lighten: 'lighten', add: 'lighter' };
   const keyCanvas = document.createElement('canvas');
-  function drawClip(c, srcT, { alpha = 1, dx = 0, over = false } = {}) {
+  function drawClip(c, srcT, { alpha = 1, dx = 0, over = false, target = cx } = {}) {
     const m = media.get(c.src);
     const [W, H] = [canvas.width, canvas.height];
     const f = F.fx(c);
@@ -352,7 +353,7 @@ export function createEditor(root, { app, t, toast }) {
     // этап 5: клип с цветом рисуется в свой слой, его точки идут через ту же математику, что и экспорт
     // (core/color.js), потом слой ложится в кадр с прозрачностью и наложением
     const colored = Boolean(m) && !COL.isPlainColor(P(), c);
-    const g = colored ? layer(W, H) : cx;
+    const g = colored ? layer(W, H) : target;
     const a0 = alpha * (over ? c.opacity : f.opacity);
     const op = over ? (COMPOSITE[f.blend] || 'source-over') : 'source-over';
     g.save();
@@ -391,10 +392,10 @@ export function createEditor(root, { app, t, toast }) {
       if (x1 > x0 && y1 > y0) {
         try { const d = g.getImageData(x0, y0, x1 - x0, y1 - y0); COL.applyPixels(d.data, P(), c); g.putImageData(d, x0, y0); } catch { /* холст недоступен */ }
       }
-      cx.save();
-      cx.globalAlpha = a0; cx.globalCompositeOperation = op;
-      cx.drawImage(layerCanvas, 0, 0);
-      cx.restore();
+      target.save();
+      target.globalAlpha = a0; target.globalCompositeOperation = op;
+      target.drawImage(layerCanvas, 0, 0);
+      target.restore();
     }
     return r;
   }
@@ -407,6 +408,25 @@ export function createEditor(root, { app, t, toast }) {
     return layerCtx;
   }
   const drawMedia = (clip, srcT, alpha = 1, dx = 0) => drawClip(clip, srcT, { alpha, dx });
+  // Этап 7: кадр перехода - оба клипа в свои холсты (вполовину меньше - быстрее), точки смешиваются по формулам
+  // xfade (core/transitions.js), итог растягивается в кадр. progress: 1 - только первый, 0 - только второй
+  const tcan = [0, 1, 2].map(() => document.createElement('canvas'));
+  function transitionFrame(a, aT, b, bT, type, progress) {
+    const [W, H] = [canvas.width, canvas.height];
+    const w = Math.max(2, Math.round(W / 2)), h = Math.max(2, Math.round(H / 2));
+    const ctx = tcan.map((c) => { if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } return c.getContext('2d', { willReadFrequently: true }); });
+    for (const [k, clip, t] of [[0, a, aT], [1, b, bT]]) {
+      ctx[k].setTransform(1, 0, 0, 1, 0, 0);
+      ctx[k].fillStyle = '#000'; ctx[k].fillRect(0, 0, w, h);
+      ctx[k].setTransform(w / W, 0, 0, h / H, 0, 0);
+      drawClip(clip, t, { target: ctx[k] });
+      ctx[k].setTransform(1, 0, 0, 1, 0, 0);
+    }
+    const out = ctx[2].createImageData(w, h);
+    TR.composite(type, ctx[0].getImageData(0, 0, w, h).data, ctx[1].getImageData(0, 0, w, h).data, out.data, w, h, progress);
+    ctx[2].putImageData(out, 0, 0);
+    cx.drawImage(tcan[2], 0, 0, W, H);
+  }
 
   // Поверх: вписать в кадр, scale, центр в (x, y), прозрачность - тот же прямоугольник, что и в экспорте
   function drawOverlay(o, srcT) {
@@ -433,7 +453,7 @@ export function createEditor(root, { app, t, toast }) {
       // ключевые кадры: место, размер, наклон, непрозрачность - в этот момент
       const a = KF.atTime('video', f.a, localNow('video', f.a, p));
       const b = f.b && KF.atTime('video', f.b, localNow('video', f.b, p));
-      if (b && f.type === 'slide') { drawMedia(a, f.aT, 1, -f.mix * W); drawMedia(b, f.bT, 1, (1 - f.mix) * W); }
+      if (b && f.type !== 'fade') transitionFrame(a, f.aT, b, f.bT, f.type, 1 - f.mix);
       else { drawMedia(a, f.aT); if (b) drawMedia(b, f.bT, f.mix); }
       // выбранный главный клип в кадре - рамка (его можно тянуть мышью прямо в просмотре)
       if (isSel('video', f.a.id) && !F.isPlainFx(a)) {
@@ -866,7 +886,7 @@ export function createEditor(root, { app, t, toast }) {
       }
       box.append(field('ed.speed', selIn(String(it.speed), SPEED_OPTS, (v) => apply(T.setSpeed(p, id, +v)))));
       if (p.video[0].id !== id) {
-        box.append(field('ed.trans', selIn(it.trans?.type || '', [['', 'ed.trans.none'], ['fade', 'ed.trans.fade'], ['slide', 'ed.trans.slide']], (v) => apply(T.setTransition(p, id, v, it.trans?.dur ?? 0.5)))));
+        box.append(field('ed.trans', selIn(it.trans?.type || '', [['', 'ed.trans.none'], ...TR.TRANSITIONS.map((k) => [k, `ed.trans.${k}`])], (v) => apply(T.setTransition(p, id, v, it.trans?.dur ?? 0.5)))));
         if (it.trans) box.append(field('ed.transDur', numIn(it.trans.dur, 0.1, (v) => apply(T.setTransition(p, id, it.trans.type, v)), { min: 0.1, max: T.TRANS_MAX })));
       }
       if (it.hasAudio && !it.audioOff && it.kind === 'video' && !it.reverse && !it.curve) box.append(actBtn('ed.detach', () => apply(K.detachAudio(p, 'video', id))));

@@ -61,7 +61,9 @@ test('магнит: край клипа видео, обрезанный у от
   await load(page, { music: false });
   await page.evaluate(() => { window.formatboxApp.editor.time = 2; });
   const k = await page.evaluate(() => window.formatboxApp.editor.pxPerSec());
-  const h = await page.locator('.ed-clip.video').first().locator('.h.r').boundingBox();
+  // дорожка перерисовывается, когда догружаются кадры и волна, - край ловим, пока он на месте (12.12 плавало под нагрузкой)
+  let h = null;
+  await expect.poll(async () => (h = await page.locator('.ed-clip.video').first().locator('.h.r').boundingBox()) !== null, { timeout: 10000 }).toBe(true);
   const x = h.x + h.width / 2, y = h.y + h.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();

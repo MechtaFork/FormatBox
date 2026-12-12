@@ -71,7 +71,6 @@ const trackProps = (p, tid) => (p.tracks && p.tracks.find((t) => t.id === tid)) 
 
 const r3 = (v) => String(Math.round(v * 1000) / 1000);
 const AFMT = 'aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo';
-const XFADE = { fade: 'fade', slide: 'slideleft' };
 
 // atempo берёт 0,5..2: скорость вне этого - цепочкой
 export function atempoChain(speed) {
@@ -135,7 +134,7 @@ export function exportPlan(p, files, { fps = 30, crf = 23, output = 'out.mp4' } 
     for (let k = 1; k < p.video.length; k++) {
       const ov = lay[k].overlap;
       if (ov > 0) {
-        graph.push(`[${v}][v${k}]xfade=transition=${XFADE[p.video[k].trans.type]}:duration=${r3(ov)}:offset=${r3(lay[k].start)}[vx${k}]`);
+        graph.push(`[${v}][v${k}]xfade=transition=${p.video[k].trans.type}:duration=${r3(ov)}:offset=${r3(lay[k].start)}[vx${k}]`);
         graph.push(`[${a}][a${k}]acrossfade=d=${r3(ov)}[ax${k}]`);
       } else {
         graph.push(`[${v}][v${k}]concat=n=2:v=1:a=0[vx${k}]`);
