@@ -18,6 +18,8 @@ import * as EO from '../core/exportopts.js';
 import * as RC from '../core/recent.js';
 import * as SP from '../core/speech.js';
 import * as SC from '../core/scenes.js';
+import * as RF from '../core/reframe.js';
+import { u2Input, u2Mask, U2_SIZE } from '../core/aiphoto.js';
 import { thumbTimes, peaks, peakSlice, waveHeight, shuttle, keyAction, removeSelection, toggleSelect } from '../core/strip.js';
 import { enhanceAll, enhanceSelect, syncSelect } from './picker.js';
 
@@ -1114,6 +1116,12 @@ export function createEditor(root, { app, t, toast }) {
         sb.id = 'edScenes'; sb.title = t('ed.scenesTip');
         if (sceneJob?.id === id) sb.textContent = t('ed.scenesRun', { p: Math.round(sceneJob.p * 100) });
         box.append(sb);
+        if (window.formatbox?.aiCutout) {
+          const rb = actBtn('ed.reframe', () => { if (!reframeJob) reframeClip(it); });
+          rb.id = 'edReframe'; rb.title = t('ed.reframeTip'); rb.disabled = Boolean(reframeJob);
+          if (reframeJob?.id === id) rb.textContent = reframeJob.text;
+          box.append(rb);
+        }
       }
       fxFields(box, 'video', it, p);
       colorFields(box, 'video', it);
@@ -1452,6 +1460,58 @@ export function createEditor(root, { app, t, toast }) {
       apply(q);
       toast(t('ed.scenesDone', { n: cuts.length + 1 }));
     } catch { toast(t('ed.scenesNone')); } finally { sceneJob = null; el.removeAttribute('src'); el.load(); renderInspector(); }
+  }
+
+  // «Кадр по человеку» (ПК, ИИ офлайн): вертикальный кадр (16:9 -> 9:16), клип заполняет его, камера едет за главным
+  // предметом - центр маски U²-Net (u2netp, модель качается при первом нажатии) каждые 0,5 с, путь сглажен; ключи x/y
+  // и масштаб - одной правкой (Ctrl+Z).
+  let reframeJob = null;
+  async function reframeClip(it) {
+    const m = media.get(it.src);
+    const lay = T.layout(P()).find((x) => x.id === it.id);
+    if (!m || !lay) return;
+    const fb = window.formatbox;
+    const show = (text) => { reframeJob.text = text; const b = $('#edReframe'); if (b) b.textContent = text; };
+    reframeJob = { id: it.id, text: t('ed.reframeRun', { p: 0 }) };
+    renderInspector();
+    const el = document.createElement('video');
+    el.muted = true; el.preload = 'auto';
+    const loaded = new Promise((r) => { el.onloadeddata = () => r(true); el.onerror = () => r(false); });
+    el.src = m.url;
+    let off = null;
+    try {
+      const info = await fb.aiInfo();
+      if (info.models?.u2netp?.state !== 'ready') {
+        const gid = `rf-get-${Date.now()}`;
+        off = fb.onProgress(({ id, p }) => { if (id === gid) show(t('ed.reframeGet', { p: Math.round(p * 100) })); });
+        const r = await fb.aiGet({ id: gid, model: 'u2netp' });
+        if (!r.ok) { root.dataset.reframeError = String(r.error || '').split(':')[0]; toast(errorText(t, String(r.error || '').split(':')[0] === 'offline' ? 'ai-offline' : r.error)); return; }
+      }
+      if (!(await loaded)) throw new Error('unsupported');
+      const iw = el.videoWidth || 16, ih = el.videoHeight || 9;
+      const cv = document.createElement('canvas'); cv.width = U2_SIZE; cv.height = U2_SIZE;
+      const cg = cv.getContext('2d', { willReadFrequently: true });
+      const len = lay.end - lay.start, times = [], pts = [];
+      for (let tl = 0; tl < len - 1e-6 && times.length < 600; tl += RF.SAMPLE) times.push(Math.round(tl * 1000) / 1000);
+      for (const [k, tl] of times.entries()) {
+        await seekTo(el, F.srcAt(it, tl));
+        cg.drawImage(el, 0, 0, U2_SIZE, U2_SIZE);
+        const r = await fb.aiCutout({ id: `rf-${k}`, model: 'u2netp', input: u2Input(cg.getImageData(0, 0, U2_SIZE, U2_SIZE).data, U2_SIZE, U2_SIZE) });
+        if (!r.ok) throw new Error(r.error);
+        pts.push(RF.maskCenter(u2Mask(r.pred, U2_SIZE, 80, 45), 80, 45));
+        show(t('ed.reframeRun', { p: Math.round(((k + 1) / times.length) * 100) }));
+      }
+      let q = P();
+      if (q.aspect === '16:9' || !q.aspect) q = T.setAspect(q, '9:16');
+      const [W, H] = CV.frameSize(q);
+      const rf = RF.reframe(pts, times, iw, ih, W, H);
+      q = KF.setProps(q, 'video', it.id, { scale: rf.scale }, 0);
+      for (const k of rf.keys) { q = KF.setKey(q, 'video', it.id, 'x', k.t, k.x); q = KF.setKey(q, 'video', it.id, 'y', k.t, k.y); }
+      root.dataset.reframe = `${rf.keys.length}|${rf.scale.toFixed(3)}`;
+      root.dataset.reframePts = pts.map((q) => (q ? q.u.toFixed(2) : '-')).join(',');
+      apply(q);
+      toast(t('ed.reframeDone'));
+    } catch (e) { root.dataset.reframeError = String(e?.message || 'failed'); toast(errorText(t, e?.message)); } finally { off?.(); reframeJob = null; el.removeAttribute('src'); el.load(); renderInspector(); }
   }
 
   async function findBeats(it) {

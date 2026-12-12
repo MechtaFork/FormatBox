@@ -294,7 +294,7 @@ test('файл проекта: ключи главной, «поверх» и з
   const junk = { x: [{ t: 3, v: 5, e: 'zz' }, { t: 1, v: -2 }, { t: 1.001, v: 0.5 }, { t: 'a', v: 1 }, null, { t: -1, v: 0.2 }, { t: 2, v: NaN }], volume: 'нет', мусор: [{ t: 1, v: 1 }], angle: [{ t: 0, v: 99999 }] };
   const c = KF.cleanKf(junk);
   assert.deepEqual(Object.keys(c).sort(), ['angle', 'x']);
-  assert.deepEqual(c.x, [{ t: 1.001, v: 0.5, e: 'linear' }, { t: 3, v: 1, e: 'linear' }]);
+  assert.deepEqual(c.x, [{ t: 1.001, v: 0.5, e: 'linear' }, { t: 3, v: KF.RANGE.x[1], e: 'linear' }]);
   assert.equal(c.angle[0].v, 3600);
   assert.equal(KF.cleanKf(null), undefined);
   assert.equal(KF.cleanKf({ x: [] }), undefined);
@@ -303,7 +303,7 @@ test('файл проекта: ключи главной, «поверх» и з
   // проект из файла с ключами: у фото громкости нет, мусор не проходит
   const file = { kind: 'video-project', v: 2, aspect: '16:9', video: [{ name: 'i.png', kind: 'image', dur: 600, in: 0, out: 3, speed: 1, kf: { volume: [{ t: 0, v: 1 }], x: [{ t: 0, v: 9 }] } }], overlay: [], audio: [], text: [], tracks: [] };
   const lp = T.loadProject(JSON.stringify(file));
-  assert.deepEqual(lp.video[0].kf, { x: [{ t: 0, v: 1, e: 'linear' }] });
+  assert.deepEqual(lp.video[0].kf, { x: [{ t: 0, v: KF.RANGE.x[1], e: 'linear' }] });
 });
 
 test('отделить звук: ключи громкости уходят с ним (та же громкость в каждый момент); стоп-кадр берёт место и размер этого момента', () => {

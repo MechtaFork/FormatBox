@@ -35,8 +35,9 @@ export function cleanFx(c, patch = {}) {
     for (const k of ['l', 't', 'r', 'b']) if (k in patch.crop) cr[k] = clamp(num(patch.crop[k], 0), 0, CROP_MAX);
     n.crop = cr;
   }
-  if ('x' in patch) n.x = clamp(num(patch.x, f.x), 0, 1);
-  if ('y' in patch) n.y = clamp(num(patch.y, f.y), 0, 1);
+  // центр клипа может уйти за край кадра (клип «заполнить» в вертикальном кадре едет за человеком - 12.12): -1..2
+  if ('x' in patch) n.x = clamp(num(patch.x, f.x), -1, 2);
+  if ('y' in patch) n.y = clamp(num(patch.y, f.y), -1, 2);
   if ('scale' in patch) n.scale = clamp(num(patch.scale, f.scale), 0.05, 4);
   if ('angle' in patch) n.angle = clamp(Math.round(num(patch.angle, f.angle) * 100) / 100, -3600, 3600);
   if ('opacity' in patch) n.opacity = clamp(num(patch.opacity, f.opacity), 0, 1);

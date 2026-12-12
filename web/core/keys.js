@@ -10,7 +10,7 @@ import { srcAt, fx, speedSegments, curveFactor } from './clipfx.js';
 
 export const KEY_PROPS = ['x', 'y', 'scale', 'angle', 'opacity', 'volume'];
 export const VISUAL = ['x', 'y', 'scale', 'angle', 'opacity'];
-export const RANGE = { x: [0, 1], y: [0, 1], scale: [0.05, 4], angle: [-3600, 3600], opacity: [0, 1], volume: [0, 2] };
+export const RANGE = { x: [-1, 2], y: [-1, 2], scale: [0.05, 4], angle: [-3600, 3600], opacity: [0, 1], volume: [0, 2] };
 export const EASES = ['linear', 'in', 'out', 'inOut', 'hold'];
 export const KEY_EPS = 0.02;        // ключи ближе этого (секунды исходника) - один ключ
 export const EASE_STEPS = 12;       // плавный кусок в плане ffmpeg - ломаная из стольких отрезков

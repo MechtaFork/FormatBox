@@ -40,13 +40,13 @@ test('кривая скорости: длина = сумма кусков, вр�
   assert.equal(F.curveFactor('нет'), 1);
 });
 
-test('границы клипа: поворот кратен 90, кадрирование до 45 % с края, место 0..1, размер 0,05..4, режим и хромакей из списка', () => {
+test('границы клипа: поворот кратен 90, кадрирование до 45 % с края, место -1..2 (центр может уйти за край), размер 0,05..4, режим и хромакей из списка', () => {
   const r = rng(52);
   for (let k = 0; k < 400; k++) {
-    const f = F.cleanFx({}, { rot: r() * 1000 - 500, crop: { l: r() - 0.3, t: r(), r: r() * 2, b: 'x' }, x: r() * 3 - 1, y: r() * 3 - 1, scale: r() * 10 - 2, opacity: r() * 3 - 1, blend: pick(r, [...F.BLENDS, 'мусор']), key: r() < 0.5 ? { color: pick(r, ['#00ff00', '#00FF00', 'зелёный']), sim: r() * 3, soft: r() * 3 - 1 } : null, curve: pick(r, ['hero', 'x', null]), flipH: 1, reverse: 0 });
+    const f = F.cleanFx({}, { rot: r() * 1000 - 500, crop: { l: r() - 0.3, t: r(), r: r() * 2, b: 'x' }, x: r() * 6 - 2.5, y: r() * 6 - 2.5, scale: r() * 10 - 2, opacity: r() * 3 - 1, blend: pick(r, [...F.BLENDS, 'мусор']), key: r() < 0.5 ? { color: pick(r, ['#00ff00', '#00FF00', 'зелёный']), sim: r() * 3, soft: r() * 3 - 1 } : null, curve: pick(r, ['hero', 'x', null]), flipH: 1, reverse: 0 });
     assert.ok(F.ROTS.includes(f.rot));
     for (const v of Object.values(f.crop)) assert.ok(v >= 0 && v <= F.CROP_MAX);
-    assert.ok(f.x >= 0 && f.x <= 1 && f.y >= 0 && f.y <= 1 && f.scale >= 0.05 && f.scale <= 4 && f.opacity >= 0 && f.opacity <= 1);
+    assert.ok(f.x >= -1 && f.x <= 2 && f.y >= -1 && f.y <= 2 && f.scale >= 0.05 && f.scale <= 4 && f.opacity >= 0 && f.opacity <= 1);
     assert.ok(F.BLENDS.includes(f.blend));
     if (f.key) assert.ok(/^#[0-9a-f]{6}$/.test(f.key.color) && f.key.sim > 0 && f.key.sim <= 1 && f.key.soft >= 0 && f.key.soft <= 1);
     assert.ok(f.curve === null || F.CURVES[f.curve]);
