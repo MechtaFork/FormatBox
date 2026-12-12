@@ -2,6 +2,7 @@
 import { t, setLang, getLang, guessLang, humanSize } from './i18n.js';
 import { makePlatform } from './platform.js';
 import { createQueue } from '../core/queue.js';
+import { errorText } from '../core/errors.js';
 import { detect, targetsFor, extOf } from '../core/formats.js';
 import { presetsFor, applyPreset } from '../core/presets.js';
 import { runJob, runText3d, defaultTarget, releaseJob } from './run.js';
@@ -194,6 +195,7 @@ function renderQueue() {
     state.textContent = t(`state.${job.state}`);
     const size = document.createElement('span');
     size.textContent = metaText(job);
+    size.title = job.state === 'failed' ? String(job.error || '') : '';       // сырой текст ошибки - в подсказке
     const dot = document.createElement('span');
     dot.className = 'dot';
     dot.textContent = ' · ';
@@ -295,7 +297,7 @@ function toggleJob(id) {
 
 function metaText(job) {
   const parts = [humanSize(job.size)];
-  if (job.state === 'failed') parts.push(t(`err.${job.error}`) === `err.${job.error}` ? job.error : t(`err.${job.error}`));
+  if (job.state === 'failed') parts.push(errorText(t, job.error));
   if (job.state === 'done' && job.result) {
     parts.push(job.result.name);
     if (job.result.bytes != null) parts.push(t('size.result', { size: humanSize(job.result.bytes), orig: humanSize(job.size) }));

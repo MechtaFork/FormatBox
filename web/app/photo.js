@@ -8,6 +8,7 @@ import { PRESETS, ADJ } from '../core/color.js';
 import * as STK from '../core/stickers.js';
 import { removeBackground } from '../core/image/background.js';
 import * as AI from '../core/aiphoto.js';
+import { errorText } from '../core/errors.js';
 import { FONT_CSS } from './editor.js';
 import { enhanceAll } from './picker.js';
 
@@ -723,7 +724,7 @@ export function createPhoto(root, { app, t, toast }) {
       const r = await saveOne(D(), src, file);
       root.dataset.exported = `${r.name}|${r.w}x${r.h}|${r.bytes}`;
       toast(t('ph.exported', { name: r.name }));
-    } catch (e) { toast((e && e.message) || 'error'); root.dataset.exportError = (e && e.message) || 'error'; } finally { busy = null; render(); }
+    } catch (e) { toast(errorText(t, e && e.message)); root.dataset.exportError = (e && e.message) || 'error'; } finally { busy = null; render(); }
   }
   async function runBatch(files) {
     if (busy) return;

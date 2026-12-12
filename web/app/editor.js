@@ -1,5 +1,6 @@
 // Видеоредактор: окно поверх ядра core/timeline.js. Предпросмотр - холст (тот же расчёт кадра, что и в плане
 // экспорта), дорожки Видео / Звук / Текст, свойства выбранного, отмена и повтор, проект в файл, экспорт MP4.
+import { errorText } from '../core/errors.js';
 import * as T from '../core/timeline.js';
 import { exportPlan } from '../core/editplan.js';
 import { snapPoints, snap, snapSpan } from '../core/snap.js';
@@ -1612,7 +1613,7 @@ export function createEditor(root, { app, t, toast }) {
       // сообщение есть всегда (12.12: ошибка без текста давала пустую подсказку)
       const msg = (e && e.message) || String(e || '') || 'ffmpeg-failed';
       if (msg === 'canceled') toast(t('ed.exportCanceled'));
-      else toast(t(`err.${msg}`) === `err.${msg}` ? msg : t(`err.${msg}`));
+      else toast(errorText(t, msg));
       root.dataset.exportError = msg;
       if (e?.log) root.dataset.exportLog = String(e.log).slice(-2000);
     } finally {
@@ -1828,7 +1829,7 @@ export function createEditor(root, { app, t, toast }) {
     else { aiOpen = true; sels = []; selTrack = null; if (!aiInfo) loadAiInfo(); }
     render();
   });
-  const aiErr = (e) => { const msg = (e && e.message) || 'ffmpeg-failed'; root.dataset.aiError = msg; toast(msg === 'canceled' ? t('ed.aiCanceled') : (t(`err.${msg}`) === `err.${msg}` ? msg : t(`err.${msg}`))); };
+  const aiErr = (e) => { const msg = (e && e.message) || 'ffmpeg-failed'; root.dataset.aiError = msg; toast(msg === 'canceled' ? t('ed.aiCanceled') : errorText(t, msg)); };
   function aiProgress(v) {
     if (!aiJob) return;
     aiJob.p = v;

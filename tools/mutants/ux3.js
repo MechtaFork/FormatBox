@@ -1,6 +1,9 @@
 // Мутанты UI/UX П-677, заход 3 (шапка в среднем и узком окне, очередь панелью, поля обрезки в ряд) - законы tests/web/ux3.spec.js
 const app = 'tests/web/ux3.spec.js';
-export default [];
+export default [
+  { name: 'ux3: broken never found', file: 'web/core/errors.js', from: "export const errorKind = (msg) => (BROKEN.test(String(msg || '')) ? 'broken' : 'failed');", to: "export const errorKind = () => 'failed';", test: 'tests/core/errors.test.js' },
+  { name: 'ux3: own code ignored', file: 'web/core/errors.js', from: '  return raw && t(`err.${raw}`) !== `err.${raw}` ? t(`err.${raw}`) : t(`err.${errorKind(raw)}`);', to: '  return t(`err.${errorKind(raw)}`);', test: 'tests/core/errors.test.js' },
+];
 export const windowMutants = [
   { name: 'ux3 win: tabs stay in header row', file: 'web/app.css', from: '@media (max-width: 1040px) {\n  .tabs { order: 5; width: 100%; }', to: '@media (max-width: 1px) {\n  .tabs { order: 5; width: 100%; }', app, grep: 'шапка 900 px \\(ru\\)' },
   { name: 'ux3 win: phone tabs one row', file: 'web/app.css', from: '  .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }', to: '', app, grep: 'шапка 380 px \\(ru\\)' },
@@ -12,4 +15,6 @@ export const windowMutants = [
   { name: 'ux3 win: group class lost', file: 'web/app/panel.js', from: "class: `group g-${g.split('.').pop()}`", to: "class: 'group'", app, grep: '«Обрезать края» 1400' },
   { name: 'ux3 win: system scrollbars', file: 'web/app.css', from: "* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 28%, transparent) transparent; }", to: '', app, grep: 'полосы прокрутки в цвет темы glass' },
   { name: 'ux3 win: dark theme light scheme', file: 'web/app.css', from: ':root { color-scheme: dark; }', to: '', app, grep: 'полосы прокрутки в цвет темы night' },
+  { name: 'ux3 win: raw error in queue', file: 'web/app/main.js', from: "  if (job.state === 'failed') parts.push(errorText(t, job.error));", to: "  if (job.state === 'failed') parts.push(job.error);", app, grep: 'ошибка в очереди' },
+  { name: 'ux3 win: raw error no tooltip', file: 'web/app/main.js', from: "    size.title = job.state === 'failed' ? String(job.error || '') : '';", to: '', app, grep: 'ошибка в очереди' },
 ];

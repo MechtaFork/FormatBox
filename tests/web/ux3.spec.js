@@ -97,3 +97,16 @@ for (const [theme, scheme] of [['glass', 'dark'], ['formal', 'dark'], ['night', 
     expect(r.c).not.toBe('auto');
   });
 }
+
+test('ошибка в очереди - словами на языке окна, не сырым английским текстом браузера; сырой текст - в подсказке', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await openApp(page);
+  await page.setInputFiles('#fileInput', [{ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('not a png at all') }]);
+  await expect(page.locator('#queue .job')).toHaveCount(1);
+  await page.click('#startAll');
+  await page.waitForFunction(() => window.formatboxApp.jobs[0].state === 'failed', null, { timeout: 60000 });
+  const meta = page.locator('#queue .job .meta span').first();
+  await expect(meta).toContainText('повреждён');
+  expect(await meta.textContent()).not.toMatch(/[A-Za-z]{4,}/);
+  expect((await meta.getAttribute('title')).length).toBeGreaterThan(3);
+});

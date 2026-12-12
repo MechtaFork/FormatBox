@@ -1,5 +1,6 @@
 // Панель настроек выбранных файлов. Поля описаны таблицей: где показывать, как читать и писать opts.
 // Изменение поля применяется ко всем выбранным файлам одного вида.
+import { errorText } from '../core/errors.js';
 import { humanSize } from './i18n.js';
 import { previewImage, previewAudio, inspectMesh, listArchive, extractArchive, MESH_TARGETS } from './run.js';
 
@@ -265,7 +266,7 @@ async function fillPreview(box, job, ctx) {
           job.view.audio = { url, key };
           const cur = document.getElementById('audioPreview');
           if (cur && cur.dataset.job === String(job.id)) { cur.src = url; cur.play().catch(() => {}); }
-        } catch (e) { ctx.toast(t(`err.${e.message}`)); }
+        } catch (e) { ctx.toast(errorText(t, e?.message)); }
         finally { btn.disabled = false; btn.textContent = t('preview10'); }
       } });
       box.append(el('div', { class: 'row' }, btn), audio, miniPlayer(audio, t));
@@ -297,7 +298,7 @@ async function fillPreview(box, job, ctx) {
       const extract = el('button', { id: 'extractAll', text: t('archive.extract'), onclick: async () => {
         extract.disabled = true;
         try { const r = await extractArchive(job, app.platform); if (r) ctx.toast(t('saved', { name: `${r.name} (${r.files})` })); }
-        catch (e) { ctx.toast(e.message); }
+        catch (e) { ctx.toast(errorText(t, e?.message)); }
         finally { extract.disabled = false; }
       } });
       box.append(el('div', { class: 'row' }, el('b', { text: t('archive.list') }), el('span', { class: 'dim', text: t('archive.files', { n: res.files }) }), extract), listBox);
