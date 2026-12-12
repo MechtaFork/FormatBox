@@ -47,3 +47,12 @@ test('главная: карточка видеоредактора называ
   expect(text).toContain('ключевые кадры');
   expect(text).toContain('до 4K');
 });
+
+test('первое открытие редактора: в пустом кадре - что делать и главные клавиши', async ({ page }) => {
+  await openApp(page, { query: 'view=editor' });
+  await expect(page.locator('#edEmpty')).toBeVisible();
+  const hint = await page.locator('#edKeysHint').textContent();
+  for (const k of ['пробел', 'S', 'Delete', 'Ctrl+Z', 'J/K/L']) expect(hint).toContain(k);
+  await page.setInputFiles('#edFile', ['tests/fixtures/clip.mp4']);
+  await expect(page.locator('#edEmpty')).toBeHidden();
+});

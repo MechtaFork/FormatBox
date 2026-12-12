@@ -630,3 +630,4 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .ed-recent:empty { display: none; }
 .ed-recent p { margin: 0 0 2px; font-size: 12.5px; }
 .ed-recent-item { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 6px 14px; font-size: 13px; color: #f4f4f8; background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.18); }
+.ed-empty .ed-keys-hint { font-size: 12px; max-width: 520px; }

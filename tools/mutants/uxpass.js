@@ -8,4 +8,5 @@ export const windowMutants = [
   { name: 'ux win: focus not returned', file: 'web/app/editor.js', from: "$(btn).setAttribute('aria-expanded', 'false'); $(btn).focus(); e.stopPropagation();", to: "$(btn).setAttribute('aria-expanded', 'false'); e.stopPropagation();", app, grep: 'Esc' },
   { name: 'ux win: narrow inspector unbounded', file: 'web/app.css', from: '  .ed-insp { height: auto; min-height: 0; max-height: 46vh; }', to: '  .ed-insp { height: auto; min-height: 0; max-height: none; }', app, grep: 'узкое окно' },
   { name: 'ux win: old editor card text', file: 'web/app/i18n-ui.js', from: "'mode.editor.line': 'Монтаж как в CapCut: ключевые кадры, цвет, 24 перехода, эффекты, текст, звук - и видео до 4K'", to: "'mode.editor.line': 'Склейка, обрезка, музыка, подписи, переходы - и готовое видео MP4'", app, grep: 'главная' },
+  { name: 'ux win: no keys hint', file: 'web/app/editor.js', from: '<span class="dim ed-keys-hint" id="edKeysHint" data-t="ed.keysHint"></span>', to: '', app, grep: 'первое открытие' },
 ];

@@ -118,7 +118,7 @@ export function createEditor(root, { app, t, toast }) {
     <div class="ed-top">
       <div class="ed-stage surface">
         <div class="ed-screen"><canvas id="edCanvas" width="1280" height="720"></canvas>
-          <div class="ed-empty" id="edEmpty"><b data-t="ed.empty"></b><span class="dim" data-t="ed.emptyHint"></span><div class="ed-recent" id="edRecent"></div></div></div>
+          <div class="ed-empty" id="edEmpty"><b data-t="ed.empty"></b><span class="dim" data-t="ed.emptyHint"></span><span class="dim ed-keys-hint" id="edKeysHint" data-t="ed.keysHint"></span><div class="ed-recent" id="edRecent"></div></div></div>
         <div class="ed-transport">
           <button type="button" id="edPlay" class="icon play" aria-label=""><svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 2.5v11l9.5-5.5z" fill="currentColor"/></svg></button>
           <span id="edTime" class="ed-time"></span>
