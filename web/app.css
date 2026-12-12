@@ -262,7 +262,7 @@ body { gap: 14px; padding: 14px; }
 
 /* строка «Конвертировать [из] в [в]» */
 .convert-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 18px; font-weight: 600; }
-.convert-line .fmt-btn { height: 42px; font-size: 16px; padding: 0 22px 0 14px; }
+.convert-line .fmt-btn { height: 42px; font-size: 16px; padding: 0 14px 0 14px; }
 .slot { display: inline-flex; }
 
 /* главный выбор (стартовый экран) */

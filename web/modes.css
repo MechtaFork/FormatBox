@@ -264,6 +264,8 @@ button:disabled { opacity: 0.62; }
   .top .mode-switch { order: 0; width: auto; display: inline-flex; }
   .top .mode-switch button { flex: none; }
 }
+/* 941-1180: название темы на кнопке не помещается рядом с шапкой режима - только мини-значок (имя в подсказке) */
+@media (min-width: 941px) and (max-width: 1180px) { .top .theme-btn .v { display: none; } .top .theme-btn { padding: 0 12px 0 9px; } }
 @media (min-width: 761px) and (max-width: 940px) {
   .theme-btn .v, .top .brand b { display: none; }
   .theme-btn { padding: 0 10px; gap: 6px; }

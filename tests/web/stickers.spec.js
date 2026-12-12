@@ -29,8 +29,10 @@ test('стикеры: окно над кнопкой; «Звезда» розо�
   const box = page.locator('#edStickers');
   await expect(box).toBeVisible();
   await expect(box.locator('.ed-stk')).toHaveCount(22);
-  const [bb, btn] = [await box.boundingBox(), await page.locator('#edAddSticker').boundingBox()];
-  expect(bb.y + bb.height).toBeLessThanOrEqual(btn.y);
+  // окно ставится над кнопкой после раскладки - под нагрузкой ждём, пока встанет (прогон r2 13.12 мерил раньше)
+  const btn = await page.locator('#edAddSticker').boundingBox();
+  await expect.poll(async () => { const r = await box.boundingBox(); return r.y + r.height - btn.y; }).toBeLessThanOrEqual(0);
+  const bb = await box.boundingBox();
   expect(bb.x).toBeGreaterThanOrEqual(0);
   expect(bb.x + bb.width).toBeLessThanOrEqual(1600);
   // щелчок мимо закрывает

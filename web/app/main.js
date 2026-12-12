@@ -80,6 +80,8 @@ function renderThemeButtons() {
     if (!b) continue;
     b.innerHTML = `${themeSwatch(th)}<span class="v">${name}</span><svg class="chev" width="12" height="8" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     b.dataset.themeId = th.id;
+    b.title = `${t('theme.title')}: ${name}`;   // на средней ширине имя на кнопке скрыто - видно в подсказке
+    b.setAttribute('aria-label', b.title);
   }
 }
 
