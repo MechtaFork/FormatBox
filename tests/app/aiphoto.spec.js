@@ -74,7 +74,8 @@ test('ПК, фото ИИ: первое включение «Убрать фон
     await expect(page.locator('#phAiJob')).toBeVisible();
     await expect(page.locator('#phAiText')).toContainText('вырез фона (быстро)');
     await page.waitForFunction(() => document.querySelector('#phAiBar').value > 0.05);
-    await page.waitForFunction(() => document.querySelector('#photoRoot').dataset.aiMask === 'u2netp|160x120', null, { timeout: 120000 });
+    await page.waitForFunction(() => document.querySelector('#photoRoot').dataset.aiMask === 'u2netp|160x120' || document.querySelector('#photoRoot').dataset.aiError, null, { timeout: 120000 });
+    expect(await ds(page, 'aiError')).toBe('');
     await expect(page.locator('#phAiJob')).toBeHidden();
     expect(fs.readdirSync(aiDir).sort()).toEqual(['u2netp.onnx', 'u2netp.onnx.ok']);
     await E(page, () => window.formatboxApp.photo.setTab('export'));
@@ -91,7 +92,7 @@ test('ПК, фото ИИ: первое включение «Убрать фон
   const r2 = await start(env);
   try {
     await cutoutOn(r2.page);
-    await r2.page.waitForFunction(() => document.querySelector('#photoRoot').dataset.aiMask === 'u2netp|160x120', null, { timeout: 60000 });
+    await r2.page.waitForFunction(() => document.querySelector('#photoRoot').dataset.aiMask === 'u2netp|160x120' || document.querySelector('#photoRoot').dataset.aiError, null, { timeout: 60000 });
     expect(await ds(r2.page, 'aiError')).toBe('');
   } finally { await r2.app.close(); }
 });

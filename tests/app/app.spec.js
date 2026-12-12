@@ -14,7 +14,8 @@ test('ПК: стартует со стартового экрана (лента 
   // окно в тестах показано без фокуса и полностью прозрачным (рисовать нужно, видеть - нет)
   expect(await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; return [w.getOpacity(), w.isFocused()]; })).toEqual([0, false]);
   await page.click('#menuHelp');
-  await expect(page.locator('#helpDlg .help-body section')).toHaveCount(15);
+  const { helpSections } = await import('../../web/core/help.js');
+  await expect(page.locator('#helpDlg .help-body section')).toHaveCount(helpSections('en').length);   // все разделы (было «15» числом - устарело)
   await page.keyboard.press('Escape');
   await page.click('#menuStart');
   await expect(page.locator('#menu')).toBeHidden();
