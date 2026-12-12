@@ -17,6 +17,7 @@ import * as CV from '../core/canvas.js';
 import * as EO from '../core/exportopts.js';
 import * as RC from '../core/recent.js';
 import * as SP from '../core/speech.js';
+import * as SC from '../core/scenes.js';
 import { thumbTimes, peaks, peakSlice, waveHeight, shuttle, keyAction, removeSelection, toggleSelect } from '../core/strip.js';
 import { enhanceAll, enhanceSelect, syncSelect } from './picker.js';
 
@@ -1108,6 +1109,12 @@ export function createEditor(root, { app, t, toast }) {
         if (it.trans) box.append(field('ed.transDur', numIn(it.trans.dur, 0.1, (v) => apply(T.setTransition(p, id, it.trans.type, v)), { min: 0.1, max: T.TRANS_MAX })));
       }
       if (it.hasAudio && !it.audioOff && it.kind === 'video' && !it.reverse && !it.curve) box.append(actBtn('ed.detach', () => apply(K.detachAudio(p, 'video', id))));
+      if (it.kind === 'video') {
+        const sb = actBtn(sceneJob?.id === id ? 'ed.scenesStop' : 'ed.scenes', () => (sceneJob?.id === id ? (sceneJob.stop = true) : splitScenes(it)));
+        sb.id = 'edScenes'; sb.title = t('ed.scenesTip');
+        if (sceneJob?.id === id) sb.textContent = t('ed.scenesRun', { p: Math.round(sceneJob.p * 100) });
+        box.append(sb);
+      }
       fxFields(box, 'video', it, p);
       colorFields(box, 'video', it);
       effectFields(box, it);
@@ -1408,6 +1415,45 @@ export function createEditor(root, { app, t, toast }) {
     }
   }
   const beatBpm = (b) => (b.length > 1 ? Math.round((60 * (b.length - 1)) / (b[b.length - 1] - b[0])) : 0);
+  // «Разрезать по сценам»: кадры клипа по шкале (шаг 0,25 с, свой невидимый <video>), скачки подписи - смена плана,
+  // граница уточняется делением пополам; разрез - одной правкой (Ctrl+Z). Повторное нажатие - стоп.
+  let sceneJob = null;
+  async function splitScenes(it) {
+    const m = media.get(it.src);
+    if (!m || sceneJob) return;
+    const lay = T.layout(P()).find((x) => x.id === it.id);
+    if (!lay) return;
+    sceneJob = { id: it.id, p: 0, stop: false };
+    renderInspector();
+    const el = document.createElement('video');
+    el.muted = true; el.preload = 'auto'; el.src = m.url;
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 36;
+    const cg = cv.getContext('2d', { willReadFrequently: true });
+    try {
+      await new Promise((r) => { el.onloadeddata = r; el.onerror = r; });
+      const sigAt = async (tl) => { await seekTo(el, F.srcAt(it, tl - lay.start)); cg.drawImage(el, 0, 0, 64, 36); return SC.frameSig(cg.getImageData(0, 0, 64, 36).data, 64, 36); };
+      const times = SC.sampleTimes(lay.start, lay.end);
+      const sigs = [];
+      for (const [k, tl] of times.entries()) {
+        if (sceneJob.stop) { toast(t('ed.scenesStopped')); return; }
+        sigs.push(await sigAt(tl));
+        if (k % 8 === 0) { sceneJob.p = k / times.length * 0.9; const b = $('#edScenes'); if (b) b.textContent = t('ed.scenesRun', { p: Math.round(sceneJob.p * 100) }); }
+      }
+      const cuts = [];
+      for (const i of SC.sceneCuts(sigs, times)) {
+        let lo = times[i - 1], hi = times[i];
+        for (let k = 0; k < 4; k++) [lo, hi] = SC.refineStep(lo, hi, sigs[i - 1], sigs[i], await sigAt((lo + hi) / 2));
+        cuts.push(Math.round(hi * 1000) / 1000);
+      }
+      root.dataset.scenes = cuts.join(',');
+      if (!cuts.length) { toast(t('ed.scenesNone')); return; }
+      let q = P();
+      for (const c of cuts) q = T.splitAt(q, c);
+      apply(q);
+      toast(t('ed.scenesDone', { n: cuts.length + 1 }));
+    } catch { toast(t('ed.scenesNone')); } finally { sceneJob = null; el.removeAttribute('src'); el.load(); renderInspector(); }
+  }
+
   async function findBeats(it) {
     const m = media.get(it.src);
     if (!m) return;
