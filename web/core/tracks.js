@@ -4,6 +4,7 @@
 // Как и timeline.js: каждая правка возвращает новый проект, старый не меняется (отмена и повтор).
 import { layout, clipLen, MIN_LEN, IMAGE_LEN, IMAGE_MAX, SPEEDS, newTrack, frameAt } from './timeline.js';
 import { cleanFx, curveFactor, srcAt, fx, FREEZE_LEN } from './clipfx.js';
+import { atTime } from './keys.js';
 
 export const MAIN = 'main';
 export const TRACK_KINDS = ['main', 'overlay', 'audio', 'text'];
@@ -145,7 +146,7 @@ export function detachAudio(p, items, id, { track: tid } = {}) {
   let t = tid ? trackOf(q, tid) : tracksOf(q, 'audio').find((x) => !x.locked);
   if (!t || t.kind !== 'audio' || t.locked) { q = addTrack(q, 'audio'); t = q.tracks[q.tracks.length - 1]; }
   const start = items === 'video' ? layout(q).find((x) => x.id === id).start : c.start;
-  const a = { id: q.nextId, track: t.id, src: c.src, name: c.name, dur: c.dur, in: c.in, out: c.out, speed: c.speed, start, volume: c.volume ?? 1, fadeIn: 0, fadeOut: 0 };
+  const a = { id: q.nextId, track: t.id, src: c.src, name: c.name, dur: c.dur, in: c.in, out: c.out, speed: c.speed, start, volume: c.volume ?? 1, fadeIn: 0, fadeOut: 0, ...(c.kf?.volume ? { kf: { volume: c.kf.volume } } : {}) };
   const off = (x) => (x.id === id ? { ...x, audioOff: true } : x);
   return { ...q, nextId: q.nextId + 1, [items]: q[items].map(off), audio: [...q.audio, a] };
 }
@@ -208,8 +209,9 @@ export function freezeAt(p, t, len = FREEZE_LEN) {
   const f = frameAt(p, t);
   const at = f && f.a.id === c.id ? f.aT : srcAt(c, t - l[i].start);
   const d = Math.min(60, Math.max(MIN_LEN, len));
-  const frz = { id: p.nextId, src: c.src, name: c.name, kind: 'freeze', at: Math.round(at * 1000) / 1000, dur: IMAGE_MAX, in: 0, out: d, speed: 1, volume: 1, trans: null, hasAudio: false, ...pickGeom(c) };
   const local = t - l[i].start;
+  // ключевые кадры: стоп-кадр берёт место, размер, наклон и непрозрачность, какие видны в этот момент
+  const frz = { id: p.nextId, src: c.src, name: c.name, kind: 'freeze', at: Math.round(at * 1000) / 1000, dur: IMAGE_MAX, in: 0, out: d, speed: 1, volume: 1, trans: null, hasAudio: false, ...pickGeom(atTime('video', c, local)) };
   let video = [...p.video];
   let nextId = p.nextId + 1;
   const cutSrc = srcAt({ ...c, reverse: false }, local);
@@ -222,6 +224,6 @@ export function freezeAt(p, t, len = FREEZE_LEN) {
   if (video[0].trans) video = [{ ...video[0], trans: null }, ...video.slice(1)];
   return { ...p, nextId, video };
 }
-const pickGeom = (c) => { const f = fx(c); return { rot: f.rot, flipH: f.flipH, flipV: f.flipV, crop: f.crop, x: f.x, y: f.y, scale: f.scale, opacity: f.opacity }; };
+const pickGeom = (c) => { const f = fx(c); return { rot: f.rot, flipH: f.flipH, flipV: f.flipV, crop: f.crop, x: f.x, y: f.y, scale: f.scale, angle: f.angle, opacity: f.opacity }; };
 
 export { clipLen };

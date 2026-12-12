@@ -5,6 +5,7 @@ import { exportPlan } from '../core/editplan.js';
 import { snapPoints, snap, snapSpan } from '../core/snap.js';
 import * as K from '../core/tracks.js';
 import * as F from '../core/clipfx.js';
+import * as KF from '../core/keys.js';
 import { thumbTimes, peaks, peakSlice, waveHeight, shuttle, keyAction, removeSelection, toggleSelect } from '../core/strip.js';
 import { enhanceAll } from './picker.js';
 
@@ -118,6 +119,11 @@ export function createEditor(root, { app, t, toast }) {
   // в «Свойствах» - последнее выделенное (одно)
   const primary = () => sels[sels.length - 1] || null;
   const findSel = () => { const s = primary(); return s && P()[s.track].find((x) => x.id === s.id); };
+  // этап 4: время отметки от начала предмета (ключевые кадры считаются от него)
+  function localNow(items, c, p = P()) {
+    if (items === 'video') { const l = T.layout(p).find((x) => x.id === c.id); return l ? time - l.start : 0; }
+    return time - c.start;
+  }
 
   // ---------- файлы ----------
   function kindOfFile(f) {
@@ -318,7 +324,7 @@ export function createEditor(root, { app, t, toast }) {
     }
     const iw2 = img === keyCanvas ? keyCanvas.width : sw, ih2 = img === keyCanvas ? keyCanvas.height : sh;
     cx.translate(dx + r.x + r.w / 2, r.y + r.h / 2);
-    cx.rotate((f.rot * Math.PI) / 180);
+    cx.rotate(((f.rot + f.angle) * Math.PI) / 180);
     cx.scale(f.flipH ? -1 : 1, f.flipV ? -1 : 1);
     const [dw, dh] = f.rot % 180 ? [r.h, r.w] : [r.w, r.h];
     try { cx.drawImage(img, ix, iy, iw2, ih2, -dw / 2, -dh / 2, dw, dh); } catch { /* кадр ещё не декодирован */ }
@@ -329,10 +335,17 @@ export function createEditor(root, { app, t, toast }) {
 
   // Поверх: вписать в кадр, scale, центр в (x, y), прозрачность - тот же прямоугольник, что и в экспорте
   function drawOverlay(o, srcT) {
-    const m = media.get(o.src);
-    const [W, H] = [canvas.width, canvas.height];
     const r = drawClip(o, srcT, { over: true });
-    if (isSel('overlay', o.id)) { cx.strokeStyle = '#ffd60a'; cx.lineWidth = Math.max(2, W / 400); cx.strokeRect(r.x, r.y, r.w, r.h); }
+    if (isSel('overlay', o.id)) outline(r, F.fx(o).angle);
+  }
+  // рамка выбранного - повёрнута на наклон предмета
+  function outline(r, angle) {
+    cx.save();
+    cx.translate(r.x + r.w / 2, r.y + r.h / 2);
+    cx.rotate((angle * Math.PI) / 180);
+    cx.strokeStyle = '#ffd60a'; cx.lineWidth = Math.max(2, canvas.width / 400);
+    cx.strokeRect(-r.w / 2, -r.h / 2, r.w, r.h);
+    cx.restore();
   }
 
   function draw() {
@@ -342,16 +355,18 @@ export function createEditor(root, { app, t, toast }) {
     const p = P();
     const f = K.trackOf(p, K.MAIN).hidden ? null : T.frameAt(p, Math.min(time, T.videoDuration(p)));
     if (f) {
-      if (f.b && f.type === 'slide') { drawMedia(f.a, f.aT, 1, -f.mix * W); drawMedia(f.b, f.bT, 1, (1 - f.mix) * W); }
-      else { drawMedia(f.a, f.aT); if (f.b) drawMedia(f.b, f.bT, f.mix); }
+      // ключевые кадры: место, размер, наклон, непрозрачность - в этот момент
+      const a = KF.atTime('video', f.a, localNow('video', f.a, p));
+      const b = f.b && KF.atTime('video', f.b, localNow('video', f.b, p));
+      if (b && f.type === 'slide') { drawMedia(a, f.aT, 1, -f.mix * W); drawMedia(b, f.bT, 1, (1 - f.mix) * W); }
+      else { drawMedia(a, f.aT); if (b) drawMedia(b, f.bT, f.mix); }
       // выбранный главный клип в кадре - рамка (его можно тянуть мышью прямо в просмотре)
-      if (isSel('video', f.a.id) && !F.isPlainFx(f.a)) {
-        const m = media.get(f.a.src); const el = m?.el;
-        const rr = F.frameRect(f.a, (el && (el.videoWidth || el.naturalWidth)) || 16, (el && (el.videoHeight || el.naturalHeight)) || 9, W, H);
-        cx.strokeStyle = '#ffd60a'; cx.lineWidth = Math.max(2, W / 400); cx.strokeRect(rr.x, rr.y, rr.w, rr.h);
+      if (isSel('video', f.a.id) && !F.isPlainFx(a)) {
+        const m = media.get(a.src); const el = m?.el;
+        outline(F.frameRect(a, (el && (el.videoWidth || el.naturalWidth)) || 16, (el && (el.videoHeight || el.naturalHeight)) || 9, W, H), F.fx(a).angle);
       }
     }
-    for (const { o, srcT } of K.overlaysAt(p, time)) drawOverlay(o, srcT);
+    for (const { o, srcT } of K.overlaysAt(p, time)) drawOverlay(KF.atTime('overlay', o, time - o.start), srcT);
     for (const x of T.textsAt(p, time)) drawCaption(cx, x, W, H);
     $('#edEmpty').hidden = p.video.length + p.overlay.length + p.audio.length + p.text.length > 0;
     const d = T.duration(p);
@@ -373,7 +388,7 @@ export function createEditor(root, { app, t, toast }) {
       if (m && m.kind === 'video') {
         active.add(m.el);
         m.el.playbackRate = Math.min(16, f.a.speed * rate);
-        m.el.volume = f.a.audioOff ? 0 : Math.min(1, (f.a.volume ?? 1) * mainGain);
+        m.el.volume = f.a.audioOff ? 0 : Math.min(1, KF.propAt('video', f.a, 'volume', localNow('video', f.a, p)) * mainGain);
         if (Math.abs(m.el.currentTime - f.aT) > 0.3) m.el.currentTime = f.aT;
         if (m.el.paused) m.el.play().catch(() => {});
       }
@@ -384,7 +399,7 @@ export function createEditor(root, { app, t, toast }) {
         if (!m || m.kind !== 'video') continue;
         active.add(m.el);
         m.el.playbackRate = Math.min(16, o.speed * rate);
-        m.el.volume = o.audioOff ? 0 : Math.min(1, o.volume * K.trackGain(p, 'overlay', o.id));
+        m.el.volume = o.audioOff ? 0 : Math.min(1, KF.propAt('overlay', o, 'volume', time - o.start) * K.trackGain(p, 'overlay', o.id));
         if (Math.abs(m.el.currentTime - srcT) > 0.3) m.el.currentTime = srcT;
         if (m.el.paused) m.el.play().catch(() => {});
       }
@@ -393,7 +408,7 @@ export function createEditor(root, { app, t, toast }) {
       if (!media.get(a.src)) continue;
       const el = audioEl(a.src);
       const sp = a.speed || 1;
-      const g = T.audioGain(a, time) * K.trackGain(p, 'audio', a.id);
+      const g = T.audioGain({ ...a, volume: KF.propAt('audio', a, 'volume', time - a.start) }, time) * K.trackGain(p, 'audio', a.id);
       const local = time - a.start;
       if (rate > 0 && local >= 0 && local < K.audioLen(a)) {
         active.add(el);
@@ -436,9 +451,11 @@ export function createEditor(root, { app, t, toast }) {
     b.innerHTML = playing ? '<svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z" fill="currentColor"/></svg>' : '<svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 2.5v11l9.5-5.5z" fill="currentColor"/></svg>';
     b.setAttribute('aria-label', t(playing ? 'ed.pause' : 'ed.play'));
     b.title = b.getAttribute('aria-label');
+    if (!playing && primary()) renderInspector();
   }
 
-  function seek(s) { time = Math.max(0, Math.min(T.duration(P()), s)); if (playingNow()) syncMedia(); draw(); }
+  // свойства зависят от отметки (ключевые кадры: числа в этот момент, ромбик, переходы к ключам)
+  function seek(s) { time = Math.max(0, Math.min(T.duration(P()), s)); if (playingNow()) syncMedia(); draw(); if (primary() && !playingNow()) renderInspector(); }
 
   // ---------- таймлайн ----------
   // масштаб: 1 - всё видно целиком; «+» и Ctrl+колёсико - крупнее, дорожки листаются вбок
@@ -539,10 +556,12 @@ export function createEditor(root, { app, t, toast }) {
         if (w && w !== 'wait') { const cv = document.createElement('canvas'); cv.className = 'wave'; b.append(cv); waveJobs.push([cv, c.src, c.in, c.out, c.volume ?? 1]); }
       }
       if (lay[i].overlap > 0) { const ov = document.createElement('span'); ov.className = 'ov'; ov.style.width = `${lay[i].overlap * k}px`; b.append(ov); }
+      keyMarks(b, 'video', c, lay[i].start);
     });
     for (const o of p.overlay) {
       const b = block(laneOf[o.track], { id: o.id, track: 'overlay', start: o.start, len: K.overlayLen(o), label: `${o.name || '?'}${o.speed !== 1 ? ` ×${o.speed}` : ''}`, cls: `video ${o.kind}` });
       filmstrip(b, o, K.overlayLen(o) * k);
+      keyMarks(b, 'overlay', o, o.start);
     }
     for (const a of p.audio) {
       const b = block(laneOf[a.track], { id: a.id, track: 'audio', start: a.start, len: K.audioLen(a), label: `${a.name || '♪'}${(a.speed || 1) !== 1 ? ` ×${a.speed}` : ''}` });
@@ -551,6 +570,7 @@ export function createEditor(root, { app, t, toast }) {
         const cv = document.createElement('canvas'); cv.className = 'wave full'; b.prepend(cv);
         waveJobs.push([cv, a.src, a.in, a.out, a.volume]);
       }
+      keyMarks(b, 'audio', a, a.start);
     }
     for (const x of p.text) block(laneOf[x.track], { id: x.id, track: 'text', start: x.start, len: x.end - x.start, label: x.text || '…' });
     const ruler = $('#edRuler');
@@ -572,6 +592,27 @@ export function createEditor(root, { app, t, toast }) {
     for (let s = 0; s <= total; s += step) { const m = document.createElement('span'); m.style.left = `${s * k}px`; m.textContent = fmtT(s).replace(/\.0$/, ''); ruler.append(m); }
     // волна - после раскладки (холсту нужен размер)
     for (const [cv, src, a, b, g] of waveJobs) drawWave(cv, src, a, b, g);
+  }
+
+  // Ромбики ключевых кадров на клипе; щелчок - отметка на ключ и клип выбран
+  function keyMarks(b, items, c, start) {
+    const k = pxPerSec();
+    for (const l of KF.keyLocals(c)) {
+      const d = document.createElement('span');
+      d.className = 'kf';
+      d.style.left = `${l * k}px`;
+      d.dataset.local = String(l);
+      d.title = t('ed.keyframe');
+      d.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        sels = [{ track: items, id: c.id }];
+        selTrack = K.itemTrack(P(), items, c.id)?.id || null;
+        time = Math.max(0, Math.min(T.duration(P()), start + l));
+        render();
+      });
+      b.append(d);
+    }
   }
 
   // Полоса кадров на клипе: видео - миниатюры по месту в исходнике, фото - сама картинка повтором
@@ -734,12 +775,13 @@ export function createEditor(root, { app, t, toast }) {
     title.className = 'ed-name';
     title.textContent = it.name || it.text || '';
     box.append(title);
+    if (sel.track !== 'text') keyRow(box, sel.track, it);
     if (sel.track === 'video') {
       if (it.kind === 'image') box.append(field('ed.len', numIn(it.out - it.in, 0.1, (v) => apply(T.trimClip(p, id, it.in, it.in + v)), { min: T.MIN_LEN })));
       else {
         box.append(field('ed.in', numIn(it.in, 0.1, (v) => apply(T.trimClip(p, id, v, it.out)), { max: it.dur })));
         box.append(field('ed.out', numIn(it.out, 0.1, (v) => apply(T.trimClip(p, id, it.in, v)), { max: it.dur })));
-        box.append(field('ed.volume', numIn((it.volume ?? 1) * 100, 5, (v) => apply(T.setClipVolume(p, id, v / 100)), { max: 200 })));
+        if (it.hasAudio) box.append(kField('video', it, 'ed.volume', 'volume', 100, 5, { max: 200 }));
       }
       box.append(field('ed.speed', selIn(String(it.speed), SPEED_OPTS, (v) => apply(T.setSpeed(p, id, +v)))));
       if (p.video[0].id !== id) {
@@ -754,20 +796,17 @@ export function createEditor(root, { app, t, toast }) {
       else {
         box.append(field('ed.in', numIn(it.in, 0.1, (v) => apply(K.updateOverlay(p, id, { in: v, out: it.out })), { max: it.dur })));
         box.append(field('ed.out', numIn(it.out, 0.1, (v) => apply(K.updateOverlay(p, id, { in: it.in, out: v })), { max: it.dur })));
-        box.append(field('ed.volume', numIn(it.volume * 100, 5, (v) => apply(K.updateOverlay(p, id, { volume: v / 100 })), { max: 200 })));
+        if (it.hasAudio) box.append(kField('overlay', it, 'ed.volume', 'volume', 100, 5, { max: 200 }));
         box.append(field('ed.speed', selIn(String(it.speed), SPEED_OPTS, (v) => apply(K.updateOverlay(p, id, { speed: +v })))));
       }
-      box.append(field('ed.posX', numIn(it.x * 100, 1, (v) => apply(K.updateOverlay(p, id, { x: v / 100 })), { max: 100 })));
-      box.append(field('ed.posY', numIn(it.y * 100, 1, (v) => apply(K.updateOverlay(p, id, { y: v / 100 })), { max: 100 })));
-      box.append(field('ed.scale', numIn(it.scale * 100, 5, (v) => apply(K.updateOverlay(p, id, { scale: v / 100 })), { min: 5, max: 400 })));
-      box.append(field('ed.opacity', numIn(it.opacity * 100, 5, (v) => apply(K.updateOverlay(p, id, { opacity: v / 100 })), { max: 100 })));
+      placeFields(box, 'overlay', it);
       if (it.hasAudio && !it.audioOff && !it.reverse && !it.curve) box.append(actBtn('ed.detach', () => apply(K.detachAudio(p, 'overlay', id))));
       fxFields(box, 'overlay', it, p);
     } else if (sel.track === 'audio') {
       box.append(field('ed.start', numIn(it.start, 0.1, (v) => apply(T.updateAudio(p, id, { start: v })))));
       box.append(field('ed.in', numIn(it.in, 0.1, (v) => apply(T.updateAudio(p, id, { in: v, out: it.out })), { max: it.dur })));
       box.append(field('ed.out', numIn(it.out, 0.1, (v) => apply(T.updateAudio(p, id, { in: it.in, out: v })), { max: it.dur })));
-      box.append(field('ed.volume', numIn(it.volume * 100, 5, (v) => apply(T.updateAudio(p, id, { volume: v / 100 })), { max: 200 })));
+      box.append(kField('audio', it, 'ed.volume', 'volume', 100, 5, { max: 200 }));
       box.append(field('ed.fadeIn', numIn(it.fadeIn, 0.1, (v) => apply(T.updateAudio(p, id, { fadeIn: v })))));
       box.append(field('ed.fadeOut', numIn(it.fadeOut, 0.1, (v) => apply(T.updateAudio(p, id, { fadeOut: v })))));
       box.append(field('ed.speed', selIn(String(it.speed || 1), SPEED_OPTS, (v) => apply(T.updateAudio(p, id, { speed: +v })))));
@@ -815,12 +854,7 @@ export function createEditor(root, { app, t, toast }) {
     if (it.kind === 'video') b('ed.reverse', () => set({ reverse: !f.reverse }), f.reverse);
     box.append(row);
     if (it.kind === 'video') box.append(field('ed.curve', selIn(f.curve || '', [['', 'ed.curve.none'], ...Object.keys(F.CURVES).map((k) => [k, `ed.curve.${k}`])], (v) => set({ curve: v || null }))));
-    if (items === 'video') {
-      box.append(field('ed.posX', numIn(f.x * 100, 1, (v) => set({ x: v / 100 }), { max: 100 })));
-      box.append(field('ed.posY', numIn(f.y * 100, 1, (v) => set({ y: v / 100 }), { max: 100 })));
-      box.append(field('ed.scale', numIn(f.scale * 100, 5, (v) => set({ scale: v / 100 }), { min: 5, max: 400 })));
-      box.append(field('ed.opacity', numIn(f.opacity * 100, 5, (v) => set({ opacity: v / 100 }), { max: 100 })));
-    }
+    if (items === 'video') placeFields(box, 'video', it);
     for (const side of ['l', 't', 'r', 'b']) box.append(field(`ed.crop.${side}`, numIn(f.crop[side] * 100, 1, (v) => set({ crop: { [side]: v / 100 } }), { max: F.CROP_MAX * 100 })));
     if (items === 'overlay') {
       box.append(field('ed.blend', selIn(f.blend, F.BLENDS.map((x) => [x, `ed.blend.${x}`]), (v) => set({ blend: v }))));
@@ -837,6 +871,51 @@ export function createEditor(root, { app, t, toast }) {
       box.append(field('ed.key', keys));
       if (f.key) box.append(field('ed.keySim', numIn(f.key.sim * 100, 1, (v) => set({ key: { ...f.key, sim: v / 100 } }), { min: 1, max: 100 })));
     }
+  }
+
+  // Этап 4. Поле свойства, у которого бывают ключи: число в момент отметки; правка - ключ в этот момент (если у
+  // свойства уже есть ключи) или обычное поле. Свойство с ключами помечено ромбиком.
+  function kField(items, it, label, prop, mul, step, lim) {
+    const local = localNow(items, it);
+    // между ключами число дробное - в поле до десятых
+    const row = field(label, numIn(Math.round(KF.propAt(items, it, prop, local) * mul * 10) / 10, step, (v) => apply(KF.setProps(P(), items, it.id, { [prop]: v / mul }, local)), lim));
+    row.dataset.prop = prop;
+    if (KF.isKeyed(it, prop)) row.classList.add('keyed');
+    return row;
+  }
+  function placeFields(box, items, it) {
+    box.append(kField(items, it, 'ed.posX', 'x', 100, 1, { max: 100 }));
+    box.append(kField(items, it, 'ed.posY', 'y', 100, 1, { max: 100 }));
+    box.append(kField(items, it, 'ed.scale', 'scale', 100, 5, { min: 5, max: 400 }));
+    box.append(kField(items, it, 'ed.opacity', 'opacity', 100, 5, { max: 100 }));
+    box.append(kField(items, it, 'ed.angle', 'angle', 1, 1, { min: -3600, max: 3600 }));
+  }
+  // Ключевые кадры: ◀ к предыдущему, ◆ поставить / снять в момент отметки, ▶ к следующему; плавность ключа под
+  // отметкой; сбросить анимацию
+  function keyRow(box, items, it) {
+    const local = localNow(items, it);
+    const inClip = local >= -1e-9 && local <= KF.itemLen(it) + 1e-9;
+    const start = time - local;
+    const on = inClip && KF.hasKeyAt(it, local);
+    const row = document.createElement('div');
+    row.className = 'ed-acts ed-keys';
+    const mk = (id, key, html, fn, off) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.id = id; b.className = 'ed-act'; b.dataset.act = key; b.innerHTML = html;
+      b.title = t(key); b.setAttribute('aria-label', t(key)); b.disabled = off;
+      b.addEventListener('click', fn);
+      row.append(b);
+      return b;
+    };
+    const prev = KF.nextKey(it, local, -1), next = KF.nextKey(it, local, 1);
+    mk('edPrevKey', 'ed.prevKey', '◀', () => seek(start + prev), prev === null);
+    const kb = mk('edKey', 'ed.keyframe', '<span class="dia" aria-hidden="true"></span>', () => apply(KF.toggleKey(P(), items, it.id, local)), !inClip);
+    kb.append(t('ed.keyframe'));
+    kb.setAttribute('aria-pressed', String(on));
+    mk('edNextKey', 'ed.nextKey', '▶', () => seek(start + next), next === null);
+    box.append(row);
+    if (on) box.append(field('ed.ease', selIn(KF.easeAt(it, local), KF.EASES.map((e) => [e, `ed.ease.${e}`]), (v) => apply(KF.setEaseAt(P(), items, it.id, local, v)))));
+    if (KF.hasKeys(it)) { const c = actBtn('ed.clearKeys', () => apply(KF.clearKeys(P(), items, it.id, local))); c.id = 'edClearKeys'; box.append(c); }
   }
 
   const SPEED_OPTS = [['0.25', '×0.25'], ['0.5', '×0.5'], ['0.75', '×0.75'], ['1', '×1'], ['1.5', '×1.5'], ['2', '×2'], ['3', '×3'], ['4', '×4']];
@@ -986,21 +1065,30 @@ export function createEditor(root, { app, t, toast }) {
     const p = P();
     const [W, H] = [canvas.width, canvas.height];
     const dims = (c) => { const el = media.get(c.src)?.el; return [(el && (el.videoWidth || el.naturalWidth)) || 16, (el && (el.videoHeight || el.naturalHeight)) || 9]; };
-    const inside = (r) => px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
-    for (const { o } of K.overlaysAt(p, time).reverse()) {
+    // наклонённый предмет: точку поворачиваем обратно вокруг его центра
+    const inside = (r, angle = 0) => {
+      const a = (-angle * Math.PI) / 180, cxr = r.x + r.w / 2, cyr = r.y + r.h / 2;
+      const qx = cxr + (px - cxr) * Math.cos(a) - (py - cyr) * Math.sin(a), qy = cyr + (px - cxr) * Math.sin(a) + (py - cyr) * Math.cos(a);
+      return qx >= r.x && qx <= r.x + r.w && qy >= r.y && qy <= r.y + r.h;
+    };
+    for (const { o: o0 } of K.overlaysAt(p, time).reverse()) {
+      const o = KF.atTime('overlay', o0, time - o0.start);
       const [iw, ih] = dims(o);
       const f = F.fx(o);
       let cw = iw * (1 - f.crop.l - f.crop.r), ch = ih * (1 - f.crop.t - f.crop.b);
       if (f.rot % 180) [cw, ch] = [ch, cw];
-      if (inside(K.overlayRect(o, cw, ch, W, H))) return { track: 'overlay', id: o.id };
+      if (inside(K.overlayRect(o, cw, ch, W, H), f.angle)) return { track: 'overlay', id: o.id };
     }
     const fr = K.trackOf(p, K.MAIN).hidden ? null : T.frameAt(p, Math.min(time, T.videoDuration(p)));
-    if (fr && inside(F.frameRect(fr.a, ...dims(fr.a), W, H))) return { track: 'video', id: fr.a.id };
+    const a = fr && KF.atTime('video', fr.a, localNow('video', fr.a, p));
+    if (a && inside(F.frameRect(a, ...dims(a), W, H), F.fx(a).angle)) return { track: 'video', id: a.id };
     return null;
   }
   const toCanvas = (e) => { const b = canvas.getBoundingClientRect(); return [((e.clientX - b.left) / b.width) * canvas.width, ((e.clientY - b.top) / b.height) * canvas.height]; };
-  const placeOf = (q, s) => (s.track === 'overlay' ? q.overlay.find((x) => x.id === s.id) : F.fx(q.video.find((x) => x.id === s.id)));
-  const movePlace = (q, s, patch) => (s.track === 'overlay' ? K.updateOverlay(q, s.id, patch) : K.setFx(q, 'video', s.id, patch));
+  // место и размер в момент отметки; правка мышью - ключ в этот момент, если у свойства есть ключи
+  const itemOf = (q, s) => q[s.track].find((x) => x.id === s.id);
+  const placeOf = (q, s) => { const c = itemOf(q, s); const l = localNow(s.track, c, q); return { x: KF.propAt(s.track, c, 'x', l), y: KF.propAt(s.track, c, 'y', l), scale: KF.propAt(s.track, c, 'scale', l) }; };
+  const movePlace = (q, s, patch) => KF.setProps(q, s.track, s.id, patch, localNow(s.track, itemOf(q, s), q));
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     const [px, py] = toCanvas(e);
@@ -1135,6 +1223,7 @@ export function createEditor(root, { app, t, toast }) {
     pxPerSec: () => pxPerSec(),
     wave: (src) => { const w = waves.get(src); return w && w !== 'wait' ? Math.max(...w.pk) : w === null ? 0 : -1; },
     get media() { return [...media.keys()]; },
+    audioLevel: (src) => (audioEls.get(src) ? audioEls.get(src).volume : null),
     exportPlanNow: () => exportPlan(P(), { video: P().video.map((c, i) => `ed${i}`), overlay: P().overlay.map((o, i) => `ov${i}`), audio: P().audio.map((a, i) => `mu${i}`), text: P().text.map((x, i) => `tx${i}.png`) }),
     doExport,
   };

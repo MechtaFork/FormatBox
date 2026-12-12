@@ -1,0 +1,75 @@
+// Мутанты этапа 4 видеоредактора (ключевые кадры) - законы tests/core/keys.test.js и окна tests/web/keys.spec.js
+const T = 'tests/core/keys.test.js';
+const C = 'tests/core/clipfx.test.js';
+const KF = 'web/core/keys.js';
+const K = 'web/core/tracks.js';
+const P = 'web/core/editplan.js';
+const L = 'web/core/timeline.js';
+export default [
+  { name: 'keys: ease in is linear', file: KF, from: "  if (e === 'in') return u * u;", to: "  if (e === 'in') return u;", test: T },
+  { name: 'keys: ease out as in', file: KF, from: "  if (e === 'out') return 1 - (1 - u) * (1 - u);", to: "  if (e === 'out') return u * u;", test: T },
+  { name: 'keys: ease inOut linear', file: KF, from: "  if (e === 'inOut') return u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u);", to: "  if (e === 'inOut') return u;", test: T },
+  { name: 'keys: hold ignored', file: KF, from: "  if (e === 'hold') return 0;\n", to: '', test: T },
+  { name: 'keys: before first is last', file: KF, from: '  if (s <= keys[0].t) return keys[0].v;', to: '  if (s <= keys[0].t) return keys[keys.length - 1].v;', test: T },
+  { name: 'keys: ease of the right key', file: KF, from: '  return a.v + (b.v - a.v) * ease(a.e, (s - a.t) / (b.t - a.t));', to: '  return a.v + (b.v - a.v) * ease(b.e, (s - a.t) / (b.t - a.t));', test: T },
+  { name: 'keys: key time ignores curve and reverse', file: KF, from: '  return srcAt(c, local);\n}', to: '  return c.in + local * c.speed;\n}', test: T },
+  { name: 'keys: local ignores reverse', file: KF, from: '  const src = fx(c).reverse ? c.in + c.out - s : s;', to: '  const src = s;', test: T },
+  { name: 'keys: volume on a photo', file: KF, from: "  return c.kind === 'video' && c.hasAudio ? KEY_PROPS : VISUAL;", to: '  return KEY_PROPS;', test: T },
+  { name: 'keys: setKey ignores lock', file: KF, from: '  if (!c || lockedItem(p, items, id) || !propsOf(items, c).includes(prop) || !inside(c, local) || !fin(+v)) return p;', to: '  if (!c || !propsOf(items, c).includes(prop) || !inside(c, local) || !fin(+v)) return p;', test: T },
+  { name: 'keys: setKey never merges', file: KF, from: '  const i = list.findIndex((k) => Math.abs(k.t - s) < KEY_EPS);', to: '  const i = -1;', test: T },
+  { name: 'keys: setKey unsorted', file: KF, from: '  list.sort((a, b) => a.t - b.t);\n  return putItem(p, items, withKf(c, prop, list));', to: '  return putItem(p, items, withKf(c, prop, list));', test: T },
+  { name: 'keys: setKey no clamp', file: KF, from: '  const val = clamp(+v, ...RANGE[prop]);', to: '  const val = +v;', test: T },
+  { name: 'keys: setKey edits old list', file: KF, from: '  const list = [...(keysOf(c, prop) || [])];', to: '  const list = keysOf(c, prop) || [];', test: T },
+  { name: 'keys: setProps always static', file: KF, from: '    q = isKeyed(c, prop) ? setKey(q, items, id, prop, local, v) : putItem(q, items, writeStatic(c, prop, +v));', to: '    q = putItem(q, items, writeStatic(c, prop, +v));', test: T },
+  { name: 'keys: toggle never removes', file: KF, from: '  if (hasKeyAt(c, local)) return removeKeyAt(p, items, id, local);\n', to: '', test: T },
+  { name: 'keys: remove jumps to old value', file: KF, from: '    n = seen ? withKf(n, k, rest) : writeStatic(withKf(n, k, null), k, propAt(items, c, k, local));', to: '    n = seen ? withKf(n, k, rest) : withKf(n, k, null);', test: T },
+  { name: 'keys: hidden keys keep animation', file: KF, from: '    const seen = rest.some((x) => localOf(c, x.t) !== null);', to: '    const seen = rest.length > 0;', test: T },
+  { name: 'keys: clear takes values at 0', file: KF, from: '  for (const k of KEY_PROPS) if (isKeyed(c, k)) n = writeStatic(withKf(n, k, null), k, propAt(items, c, k, clamp(local, 0, itemLen(c))));', to: '  for (const k of KEY_PROPS) if (isKeyed(c, k)) n = writeStatic(withKf(n, k, null), k, propAt(items, c, k, 0));', test: T },
+  { name: 'keys: key marks repeat', file: KF, from: '  return out.filter((v, i) => i === 0 || v - out[i - 1] > 1e-3);', to: '  return out;', test: T },
+  { name: 'keys: next key includes current', file: KF, from: '(ls.find((l) => l > local + 1e-3) ?? null)', to: '(ls.find((l) => l >= local - 1e-3) ?? null)', test: T },
+  { name: 'keys: file keys not clamped', file: KF, from: "      .map((x) => ({ t: +x.t, v: clamp(+x.v, ...RANGE[k]), e: EASES.includes(x.e) ? x.e : 'linear' }))", to: "      .map((x) => ({ t: +x.t, v: +x.v, e: EASES.includes(x.e) ? x.e : 'linear' }))", test: T },
+  { name: 'keys: file keys twins', file: KF, from: '    for (const x of list) { if (uniq.length && x.t - uniq[uniq.length - 1].t < KEY_EPS)', to: '    for (const x of list) { if (false)', test: T },
+  { name: 'keys: file keys unlimited', file: KF, from: '    const list = kf[k].slice(0, KEYS_MAX).filter(', to: '    const list = kf[k].filter(', test: T },
+  { name: 'keys: curve without speed-curve joints', file: KF, from: "  if (c.kind === 'video' && fx(c).curve) { let t = 0;", to: "  if (false) { let t = 0;", test: T },
+  { name: 'keys: curve without ease steps', file: KF, from: "    if (k && k.e !== 'linear' && k.e !== 'hold') for (let j = 1;", to: '    if (false) for (let j = 1;', test: T },
+  { name: 'keys: curve ends on the wrong side', file: KF, from: '    pts.push([a, at(a + d)]);', to: '    pts.push([a, at(a)]);', test: T },
+  { name: 'keys: expr slope from the end', file: KF, from: '*(${tv}-${n9(t0)})`', to: '*(${tv}-${n9(t1)})`', test: T },
+  { name: 'keys: opacity command late', file: KF, from: '    if (v !== prev) { lines.push(`${Math.floor(t * 1000 + 1e-6) / 1000} ${target} aa ${v}`); prev = v; }', to: '    if (v !== prev) { lines.push(`${Math.round(t * 1000) / 1000} ${target} aa ${v}`); prev = v; }', test: T },
+  { name: 'keys: opacity command every frame', file: KF, from: '    if (v !== prev) { lines.push(', to: '    if (true) { lines.push(', test: T },
+  { name: 'keys: plan main never moving', file: P, from: "    if (isMoving('video', c)) {", to: '    if (false) {', test: T },
+  { name: 'keys: plan sense source', file: P, from: 'perspective=${per}:sense=destination:eval=frame${op}', to: 'perspective=${per}:sense=source:eval=frame${op}', test: T },
+  { name: 'keys: plan tilt the other way', file: P, from: "ld(0)*${w}+2+ld(2)*(cos(ld(3))*(${dx})-sin(ld(3))*(${dy}))", to: "ld(0)*${w}+2+ld(2)*(cos(ld(3))*(${dx})+sin(ld(3))*(${dy}))", test: T },
+  { name: 'keys: plan x by height', file: P, from: "`x${i}='${head};ld(0)*${w}+2", to: "`x${i}='${head};ld(0)*${h}+2", test: T },
+  { name: 'keys: plan opacity keys lost', file: P, from: "  if (isKeyed(c, 'opacity')) {\n    const curve = propCurve(items, c, 'opacity', len);", to: "  if (false) {\n    const curve = propCurve(items, c, 'opacity', len);", test: T },
+  { name: 'keys: plan volume keys lost', file: P, from: "const volExpr = (items, c, len) => (isKeyed(c, 'volume') ?", to: 'const volExpr = (items, c, len) => (false ?', test: T },
+  { name: 'keys: plan keyed audio gain doubled', file: P, from: 'volFilter(ve ? tp.volume : m.volume * tp.volume, ve)', to: 'volFilter(m.volume * tp.volume, ve)', test: T },
+  { name: 'keys: plan overlay never moving', file: P, from: "      const moving = isMoving('overlay', o);", to: '      const moving = false;', test: T },
+  { name: 'keys: plan moving blend twice transparent', file: P, from: 'all_opacity=${moving ? 1 : r3(o.opacity)}', to: 'all_opacity=${r3(o.opacity)}', test: T },
+  { name: 'keys: load drops main keys', file: L, from: "    p = { ...p, video: p.video.map((v) => (v.id === id ? withKf(v, cleanKf(c.kf, propsOf('video', v))) : v)) };\n", to: '', test: T },
+  { name: 'keys: load drops audio keys', file: L, from: "    p = { ...p, audio: p.audio.map((v, i) => (i === p.audio.length - 1 ? withKf(v, cleanKf(a.kf, ['volume'])) : v)) };\n", to: '', test: T },
+  { name: 'keys: load drops overlay keys', file: L, from: "overlay: [...q.overlay, withKf(item, cleanKf(o.kf, propsOf('overlay', item)))] };", to: 'overlay: [...q.overlay, item] };', test: T },
+  { name: 'keys: detach drops volume keys', file: K, from: ', fadeIn: 0, fadeOut: 0, ...(c.kf?.volume ? { kf: { volume: c.kf.volume } } : {}) };', to: ', fadeIn: 0, fadeOut: 0 };', test: T },
+  { name: 'keys: freeze ignores keys', file: K, from: '...pickGeom(atTime(\'video\', c, local)) };', to: '...pickGeom(c) };', test: T },
+  { name: 'keys: split cut ignores reverse', file: L, from: '  const cut = round3(srcAt(c, t - l[i].start));', to: '  const cut = round3(c.in + (t - l[i].start) * c.speed);', test: C },
+  { name: 'keys: split halves ignore reverse', file: L, from: '  const left = rev ? { ...c, in: cut } : { ...c, out: cut };', to: '  const left = { ...c, out: cut };', test: C },
+];
+
+const E = 'web/app/editor.js';
+const app = 'tests/web/keys.spec.js';
+export const windowMutants = [
+  { name: 'keys win: overlay drawn without keys', file: E, from: "drawOverlay(KF.atTime('overlay', o, time - o.start), srcT);", to: 'drawOverlay(o, srcT);', app, grep: 'поверх» с 0,4 с' },
+  { name: 'keys win: tilt not drawn', file: E, from: '    cx.rotate(((f.rot + f.angle) * Math.PI) / 180);', to: '    cx.rotate((f.rot * Math.PI) / 180);', app, grep: 'наклон' },
+  { name: 'keys win: field shows static value', file: E, from: 'numIn(Math.round(KF.propAt(items, it, prop, local) * mul * 10) / 10,', to: 'numIn(Math.round(KF.baseValue(items, it, prop) * mul * 10) / 10,', app, grep: 'поверх» с 0,4 с' },
+  { name: 'keys win: field edits at clip start', file: E, from: '(v) => apply(KF.setProps(P(), items, it.id, { [prop]: v / mul }, local)), lim));', to: '(v) => apply(KF.setProps(P(), items, it.id, { [prop]: v / mul }, 0)), lim));', app, grep: 'поверх» с 0,4 с' },
+  { name: 'keys win: no diamonds on overlay', file: E, from: "      keyMarks(b, 'overlay', o, o.start);\n", to: '', app, grep: 'поверх» с 0,4 с' },
+  { name: 'keys win: diamond in seconds not px', file: E, from: '      d.style.left = `${l * k}px`;', to: '      d.style.left = `${l}px`;', app, grep: 'поверх» с 0,4 с' },
+  { name: 'keys win: next key from timeline start', file: E, from: "mk('edNextKey', 'ed.nextKey', '▶', () => seek(start + next), next === null);", to: "mk('edNextKey', 'ed.nextKey', '▶', () => seek(next), next === null);", app, grep: 'поверх» с 0,4 с' },
+  { name: 'keys win: diamond click jumps wrong', file: E, from: '        time = Math.max(0, Math.min(T.duration(P()), start + l));', to: '        time = Math.max(0, Math.min(T.duration(P()), l));', app, grep: 'поверх» с 0,4 с' },
+  { name: 'keys win: key button at wrong time', file: E, from: "() => apply(KF.toggleKey(P(), items, it.id, local)), !inClip);", to: "() => apply(KF.toggleKey(P(), items, it.id, time)), !inClip);", app, grep: 'поверх» с 0,4 с' },
+  { name: 'keys win: seek keeps old properties', file: E, from: ' if (primary() && !playingNow()) renderInspector(); }', to: ' }', app, grep: 'поверх» с 0,4 с' },
+  { name: 'keys win: drag ignores keys', file: E, from: '  const movePlace = (q, s, patch) => KF.setProps(q, s.track, s.id, patch, localNow(s.track, itemOf(q, s), q));', to: "  const movePlace = (q, s, patch) => (s.track === 'overlay' ? K.updateOverlay(q, s.id, patch) : K.setFx(q, 'video', s.id, patch));", app, grep: 'мышь в просмотре при ключах' },
+  { name: 'keys win: drag starts from static place', file: E, from: "return { x: KF.propAt(s.track, c, 'x', l), y: KF.propAt(s.track, c, 'y', l), scale: KF.propAt(s.track, c, 'scale', l) }; };", to: "return s.track === 'overlay' ? c : F.fx(c); };", app, grep: 'мышь в просмотре при ключах' },
+  { name: 'keys win: audio preview ignores keys', file: E, from: "T.audioGain({ ...a, volume: KF.propAt('audio', a, 'volume', time - a.start) }, time)", to: 'T.audioGain(a, time)', app, grep: 'громкость с ключами' },
+  { name: 'keys win: hit test ignores tilt', file: E, from: '      if (inside(K.overlayRect(o, cw, ch, W, H), f.angle)) return', to: '      if (inside(K.overlayRect(o, cw, ch, W, H))) return', app, grep: 'наклон' },
+  { name: 'keys win: chevron close to the edge', file: 'web/app.css', from: 'height: 34px; padding: 0 22px 0 12px; text-align: left;', to: 'height: 34px; padding: 0 14px 0 12px; text-align: left;', app, grep: 'галочки списков' },
+];

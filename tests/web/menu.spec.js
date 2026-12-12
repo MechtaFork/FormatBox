@@ -238,8 +238,9 @@ test('справка называет каждое поле панели нас�
   }
 });
 
-// Алексей 15.11: системные стрелки прилипают к тексту и к краю - у списков своя галочка с воздухом, у чисел без счётчика
-test('стрелки с воздухом: галочка списков >= 10 px от края и >= 8 px от текста, у полей чисел нет счётчика', async ({ page }) => {
+// Алексей 15.11: системные стрелки прилипают к тексту и к краю - у списков своя галочка с воздухом, у чисел без счётчика;
+// 12.12: «стрелочки слишком близко, надо чуть левее, везде об этом прошу» - галочка не ближе 20 px к правому краю
+test('стрелки с воздухом: галочка списков >= 20 px от края и >= 10 px от текста, у полей чисел нет счётчика', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await openApp(page, { menu: true, query: 'manual=1' });
   // с 18.11 системных списков на виду нет: у каждого своя кнопка (.dd-btn, .fmt-btn) - меряем её галочку
@@ -251,7 +252,7 @@ test('стрелки с воздухом: галочка списков >= 10 px
       const id = b.parentElement.querySelector('select')?.id || b.id || b.className;
       return { id, system: false, right: r.right - ch.right - parseFloat(getComputedStyle(b).borderRightWidth), gap: ch.left - v.right };
     })));
-  const ok = (list) => { for (const a of list) { expect(a.system, a.id).toBe(false); expect(a.right, a.id).toBeGreaterThanOrEqual(10); expect(a.gap, a.id).toBeGreaterThanOrEqual(8); } };
+  const ok = (list) => { for (const a of list) { expect(a.system, a.id).toBe(false); expect(a.right, a.id).toBeGreaterThanOrEqual(20); expect(a.gap, a.id).toBeGreaterThanOrEqual(10); } };
   const menu = await measure();
   expect(menu.map((a) => a.id)).toContain('menuTheme');
   ok(menu);

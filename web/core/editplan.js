@@ -2,6 +2,32 @@
 // законы проверяют сам план, окно (браузер - ffmpeg.wasm, ПК - ffmpeg) только запускает его.
 import { layout, clipLen, duration, ASPECTS } from './timeline.js';
 import { fx, isPlainFx, speedSegments, geomFilters, keyColor, curveFactor } from './clipfx.js';
+import { isMoving, isKeyed, propCurve, propAt, pwlExpr, opacityCmds } from './keys.js';
+
+// Этап 4 (ключевые кадры): кадр предмета с движением - слой во весь кадр. Исходник вписывается в кадр, кладётся на
+// прозрачное поле на 2 px шире с каждой стороны (край не тянется), perspective с eval=frame переносит углы поля туда,
+// где они в этот кадр: центр (x, y), размер scale, наклон angle - те же числа, что в просмотре. Номер кадра in / fps -
+// время от начала предмета. Непрозрачность с ключами - командами sendcmd по кадрам.
+function movingLayer(items, c, len, w, h, fps, name, key = '') {
+  const tv = `(in/${fps})`;
+  const ex = (prop) => pwlExpr(propCurve(items, c, prop, len), tv);
+  const head = `st(0,${ex('x')});st(1,${ex('y')});st(2,${ex('scale')});st(3,(${ex('angle')})*PI/180)`;
+  const hw = w / 2 + 2, hh = h / 2 + 2;
+  const per = [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh]].map(([dx, dy], i) =>
+    `x${i}='${head};ld(0)*${w}+2+ld(2)*(cos(ld(3))*(${dx})-sin(ld(3))*(${dy}))':y${i}='${head};ld(1)*${h}+2+ld(2)*(sin(ld(3))*(${dx})+cos(ld(3))*(${dy}))'`).join(':');
+  let op = '';
+  if (isKeyed(c, 'opacity')) {
+    const curve = propCurve(items, c, 'opacity', len);
+    op = `,sendcmd=c='${opacityCmds(curve, len, fps, `colorchannelmixer@${name}`)}',colorchannelmixer@${name}=aa=${r3(propAt(items, c, 'opacity', 0))}`;
+  } else {
+    const o = propAt(items, c, 'opacity', 0);
+    if (o < 1) op = `,colorchannelmixer=aa=${r3(o)}`;
+  }
+  return `scale=${w}:${h}:force_original_aspect_ratio=decrease,setsar=1,format=yuva420p${key},pad=${w + 4}:${h + 4}:(ow-iw)/2:(oh-ih)/2:color=black@0,perspective=${per}:sense=destination:eval=frame${op}`;
+}
+// Громкость с ключами - выражение от времени t (кусок звука начинается с 0)
+const volExpr = (items, c, len) => (isKeyed(c, 'volume') ? pwlExpr(propCurve(items, c, 'volume', len), 't') : null);
+const volFilter = (gain, expr) => (expr ? `volume=volume='${r3(gain)}*(${expr})':eval=frame` : `volume=${r3(gain)}`);
 
 // Видео клипа до места в кадре: обрезка, скорость или кривая (куски склеиваются), реверс, стоп-кадр, кадрирование
 // и поворот. Пишет сегменты в graph, возвращает метку потока.
@@ -27,14 +53,14 @@ function videoChain(graph, c, i, len, fps, tag) {
 }
 
 // Звук клипа: те же куски, что у видео (atempo на каждый), реверс; громкость gain
-function audioChain(graph, c, i, gain, tag) {
+function audioChain(graph, c, i, gain, tag, vol = null) {
   const segs = speedSegments(c);
   const rev = fx(c).reverse ? ',areverse' : '';
   const piece = (g) => [`atrim=start=${r3(g.from)}:end=${r3(g.to)}`, 'asetpts=PTS-STARTPTS', ...atempoChain(g.speed)].join(',');
-  if (segs.length === 1) { graph.push(`[${i}:a]${piece(segs[0])}${rev},volume=${r3(gain)},${AFMT}[${tag}]`); return; }
+  if (segs.length === 1) { graph.push(`[${i}:a]${piece(segs[0])}${rev},${volFilter(gain, vol)},${AFMT}[${tag}]`); return; }
   graph.push(`[${i}:a]asplit=${segs.length}${segs.map((_, j) => `[${tag}s${j}]`).join('')}`);
   segs.forEach((g, j) => graph.push(`[${tag}s${j}]${piece(g)}[${tag}c${j}]`));
-  graph.push(`${segs.map((_, j) => `[${tag}c${j}]`).join('')}concat=n=${segs.length}:v=0:a=1${rev},volume=${r3(gain)},${AFMT}[${tag}]`);
+  graph.push(`${segs.map((_, j) => `[${tag}c${j}]`).join('')}concat=n=${segs.length}:v=0:a=1${rev},${volFilter(gain, vol)},${AFMT}[${tag}]`);
 }
 const BLEND_FF = { multiply: ['multiply', 'white'], darken: ['darken', 'white'], screen: ['screen', 'black'], lighten: ['lighten', 'black'], add: ['addition', 'black'], overlay: ['overlay', 'gray'] };
 
@@ -78,7 +104,11 @@ export function exportPlan(p, files, { fps = 30, crf = 23, output = 'out.mp4' } 
     const i = n++;
     const src = videoChain(graph, c, i, len, fps, `vs${k}`);
     const f = fx(c);
-    if (isPlainFx(c) && f.opacity === 1) graph.push(`[${src}]${fit}[v${k}]`);
+    if (isMoving('video', c)) {
+      graph.push(`[${src}]fps=${fps},${movingLayer('video', c, len, w, h, fps, `opv${k}`)}[vf${k}]`);
+      graph.push(`color=c=black:s=${w}x${h}:r=${fps}:d=${r3(len)}[vb${k}]`);
+      graph.push(`[vb${k}][vf${k}]overlay=x=-2:y=-2:eof_action=pass,format=yuv420p,setsar=1[v${k}]`);
+    } else if (isPlainFx(c) && f.opacity === 1 && !isKeyed(c, 'opacity')) graph.push(`[${src}]${fit}[v${k}]`);
     else {
       // место, размер и прозрачность в кадре: на чёрный холст той же длины
       graph.push(`[${src}]fps=${fps},scale=${Math.max(2, Math.round(w * f.scale))}:${Math.max(2, Math.round(h * f.scale))}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,format=yuva420p,colorchannelmixer=aa=${r3(f.opacity)}[vf${k}]`);
@@ -86,7 +116,8 @@ export function exportPlan(p, files, { fps = 30, crf = 23, output = 'out.mp4' } 
       graph.push(`[vb${k}][vf${k}]overlay=x=${r3(f.x * w)}-w/2:y=${r3(f.y * h)}-h/2:eof_action=pass,format=yuv420p,setsar=1[v${k}]`);
     }
     if (c.hasAudio && c.kind === 'video' && !c.audioOff && mainGain > 0) {
-      audioChain(graph, c, i, (c.volume ?? 1) * mainGain, `a${k}`);
+      const ve = volExpr('video', c, len);
+      audioChain(graph, c, i, ve ? mainGain : (c.volume ?? 1) * mainGain, `a${k}`, ve);
     } else {
       graph.push(`anullsrc=r=44100:cl=stereo,atrim=duration=${r3(len)},${AFMT}[a${k}]`);
     }
@@ -138,22 +169,28 @@ export function exportPlan(p, files, { fps = 30, crf = 23, output = 'out.mp4' } 
       const f = fx(o);
       const key = f.key ? `,chromakey=${keyColor(f.key)}:${r3(f.key.sim)}:${r3(f.key.soft)}` : '';
       const mode = BLEND_FF[f.blend];
-      // режим наложения: слой во весь кадр нейтрального цвета (на нём режим ничего не меняет), сверху - предмет
-      graph.push(`[${src}]fps=${fps},scale=${bw}:${bh}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,format=yuva420p${key},colorchannelmixer=aa=${r3(mode ? 1 : o.opacity)},setpts=PTS+${r3(o.start)}/TB[o${k}]`);
-      const at = `x=${r3(o.x * w)}-w/2:y=${r3(o.y * h)}-h/2:eof_action=pass:enable='between(t,${r3(o.start)},${r3(o.start + len)})'`;
+      const moving = isMoving('overlay', o);
+      // режим наложения: слой во весь кадр нейтрального цвета (на нём режим ничего не меняет), сверху - предмет;
+      // у слоя с движением непрозрачность уже в нём (альфа), у обычного - в blend
+      const body = moving ? movingLayer('overlay', o, len, w, h, fps, `opo${k}`, key)
+        : `scale=${bw}:${bh}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,format=yuva420p${key},colorchannelmixer=aa=${r3(mode ? 1 : o.opacity)}`;
+      graph.push(`[${src}]fps=${fps},${body},setpts=PTS+${r3(o.start)}/TB[o${k}]`);
+      const place = moving ? 'x=-2:y=-2' : `x=${r3(o.x * w)}-w/2:y=${r3(o.y * h)}-h/2`;
+      const at = `${place}:eof_action=pass:enable='between(t,${r3(o.start)},${r3(o.start + len)})'`;
       if (!mode) graph.push(`[${v}][o${k}]overlay=${at}[vo${k}]`);
       else {
         graph.push(`color=c=${mode[1]}:s=${w}x${h}:r=${fps}:d=${r3(total)},format=yuva420p[on${k}]`);
         graph.push(`[on${k}][o${k}]overlay=${at},format=gbrp[ol${k}]`);
         graph.push(`[${v}]format=gbrp[ob${k}]`);
-        graph.push(`[ob${k}][ol${k}]blend=all_mode=${mode[0]}:all_opacity=${r3(o.opacity)},format=yuv420p[vo${k}]`);
+        graph.push(`[ob${k}][ol${k}]blend=all_mode=${mode[0]}:all_opacity=${moving ? 1 : r3(o.opacity)},format=yuv420p[vo${k}]`);
       }
       v = `vo${k}`;
     }
-    const g = tp.muted ? 0 : tp.volume * o.volume;
+    const ve = volExpr('overlay', o, len);
+    const g = tp.muted ? 0 : tp.volume * (ve ? 1 : o.volume);
     if (o.hasAudio && o.kind === 'video' && !o.audioOff && g > 0) {
       const ms = Math.round(o.start * 1000);
-      audioChain(graph, o, i, g, `oq${k}`);
+      audioChain(graph, o, i, g, `oq${k}`, ve);
       graph.push(`[oq${k}]${ms > 0 ? `adelay=${ms}|${ms}` : 'anull'}[oa${k}]`);
       mix.push(`oa${k}`);
     }
@@ -167,7 +204,8 @@ export function exportPlan(p, files, { fps = 30, crf = 23, output = 'out.mp4' } 
     const sp = m.speed || 1;
     const len = (m.out - m.in) / sp;
     const ms = Math.round(m.start * 1000);
-    const chain = [`atrim=start=${r3(m.in)}:end=${r3(m.out)}`, 'asetpts=PTS-STARTPTS', ...atempoChain(sp), `volume=${r3(m.volume * tp.volume)}`];
+    const ve = volExpr('audio', m, len);
+    const chain = [`atrim=start=${r3(m.in)}:end=${r3(m.out)}`, 'asetpts=PTS-STARTPTS', ...atempoChain(sp), volFilter(ve ? tp.volume : m.volume * tp.volume, ve)];
     if (m.fadeIn > 0) chain.push(`afade=t=in:st=0:d=${r3(m.fadeIn)}`);
     if (m.fadeOut > 0) chain.push(`afade=t=out:st=${r3(len - m.fadeOut)}:d=${r3(m.fadeOut)}`);
     if (ms > 0) chain.push(`adelay=${ms}|${ms}`);

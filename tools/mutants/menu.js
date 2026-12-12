@@ -28,7 +28,7 @@ export default [
   { name: 'help: no F1', file: 'web/app/main.js', from: "    if (e.key === 'F1') { e.preventDefault(); openHelp(); return; }", to: '', app, grep: 'справка: из меню' },
   { name: 'help: a panel field is not named', file: 'web/core/help.js', from: ' (поле «Проценты»)', to: '', app, grep: 'каждое поле панели' },
   // 11.12: системных списков на виду нет с 18.11 (свои кнопки .dd-btn/.fmt-btn) - ломаем воздух у своей галочки
-  { name: 'arrows: chevron glued to the edge', file: 'web/app.css', from: 'height: 34px; padding: 0 14px 0 12px; text-align: left;', to: 'height: 34px; padding: 0 4px 0 12px; text-align: left;', app, grep: 'стрелки с воздухом' },
+  { name: 'arrows: chevron glued to the edge', file: 'web/app.css', from: 'height: 34px; padding: 0 22px 0 12px; text-align: left;', to: 'height: 34px; padding: 0 14px 0 12px; text-align: left;', app, grep: 'стрелки с воздухом' },
   { name: 'arrows: number spinners back', file: 'web/app.css', from: 'input[type="number"] { width: 92px; -moz-appearance: textfield; appearance: textfield; }', to: 'input[type="number"] { width: 92px; }', app, grep: 'стрелки с воздухом' },
   { name: 'phone: help not full screen', file: 'web/app.css', from: '  dialog.help { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; margin: 0; }', to: '', app, grep: 'телефон 360x640 \\(glass\\)' },  // было '\(' - в JS-строке это просто «(», -g находил 0 тестов, а код 1 считался «убит»
   { name: 'menu: light theme flat grey again', file: 'web/app.css', from: ':root[data-theme="light"] .menu-screen {', to: ':root[data-theme="none"] .menu-screen {', app, grep: 'характером: light' },

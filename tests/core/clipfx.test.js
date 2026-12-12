@@ -234,3 +234,23 @@ test('этап 3 на настоящем ffmpeg: реверс, кривая, п�
     assert.equal(`${info.width}x${info.height}`, '1280x720');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('разрез клипа: каждый момент шкалы показывает тот же кадр исходника (и у клипа «назад» - найдено законом ключей 12.12)', () => {
+  const r = rng(58);
+  for (let k = 0; k < 300; k++) {
+    let p = T.addClip(T.newProject(), { src: 'v', name: 'v.mp4', dur: 6 + r() * 6 });
+    const id = p.video[0].id;
+    p = T.trimClip(p, id, r() * 2, p.video[0].dur - r() * 2);
+    p = T.setSpeed(p, id, pick(r, [0.5, 1, 2, 3]));
+    if (r() < 0.5) p = K.setFx(p, 'video', id, { reverse: true });
+    const len = T.videoDuration(p);
+    const q = T.splitAt(p, 0.2 + r() * (len - 0.4));
+    if (q === p) continue;
+    assert.equal(q.video.length, 2);
+    for (let j = 0; j < 40; j++) {
+      const t = (len * j) / 40;
+      // разрез округляет место до 0,001 с исходника - кадр тот же с этой точностью
+      assert.ok(Math.abs(T.frameAt(q, t).aT - T.frameAt(p, t).aT) < 0.002, `t=${t}`);
+    }
+  }
+});

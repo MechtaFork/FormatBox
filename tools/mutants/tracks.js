@@ -40,13 +40,13 @@ export default [
   { name: 'plan: hidden text drawn', file: P, from: '    if (trackProps(p, x.track).hidden) return;\n', to: '', test: T },
   { name: 'plan: main hidden still shows', file: P, from: "    if (main.hidden) { graph.push(`[${v}]drawbox=c=black:t=fill[vhid]`); v = 'vhid'; }\n", to: '', test: T },
   { name: 'plan: overlays in input order', file: P, from: '.sort((x, y) => order.indexOf(x.o.track) - order.indexOf(y.o.track));', to: ';', test: T },
-  { name: 'plan: audio speed lost', file: P, from: "'asetpts=PTS-STARTPTS', ...atempoChain(sp), `volume=${r3(m.volume * tp.volume)}`];", to: "'asetpts=PTS-STARTPTS', `volume=${r3(m.volume * tp.volume)}`];", test: T },
+  { name: 'plan: audio speed lost', file: P, from: "'asetpts=PTS-STARTPTS', ...atempoChain(sp), volFilter(", to: "'asetpts=PTS-STARTPTS', volFilter(", test: T },
 ];
 
 const E = 'web/app/editor.js';
 const app = 'tests/web/tracks.spec.js';
 export const windowMutants = [
-  { name: 'tracks win: overlay not drawn', file: E, from: '    for (const { o, srcT } of K.overlaysAt(p, time)) drawOverlay(o, srcT);\n', to: '', app, grep: 'поверх: в кадре' },
+  { name: 'tracks win: overlay not drawn', file: E, from: "    for (const { o, srcT } of K.overlaysAt(p, time)) drawOverlay(KF.atTime('overlay', o, time - o.start), srcT);\n", to: '', app, grep: 'поверх: в кадре' },
   { name: 'tracks win: overlay ignores opacity', file: E, from: '    cx.globalAlpha = alpha * (over ? c.opacity : f.opacity);', to: '    cx.globalAlpha = alpha * (over ? 1 : f.opacity);', app, grep: 'поверх: в кадре' },
   { name: 'tracks win: overlay at the playhead ignored', file: E, from: "{ track: overlayTarget(p), start: time });", to: "{ track: overlayTarget(p), start: 0 });", app, grep: 'поверх: в кадре' },
   { name: 'tracks win: head heights off', file: 'web/app.css', from: '.ed-th.overlay { height: 52px; }', to: '.ed-th.overlay { height: 44px; }', app, grep: 'шапки дорожек' },

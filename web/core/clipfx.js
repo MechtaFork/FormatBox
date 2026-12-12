@@ -19,7 +19,7 @@ export const CURVES = {
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const num = (v, d) => (Number.isFinite(+v) ? +v : d);
 
-export const DEFAULT_FX = { reverse: false, curve: null, rot: 0, flipH: false, flipV: false, crop: { l: 0, t: 0, r: 0, b: 0 }, x: 0.5, y: 0.5, scale: 1, opacity: 1, blend: 'normal', key: null };
+export const DEFAULT_FX = { reverse: false, curve: null, rot: 0, flipH: false, flipV: false, crop: { l: 0, t: 0, r: 0, b: 0 }, x: 0.5, y: 0.5, scale: 1, angle: 0, opacity: 1, blend: 'normal', key: null };
 
 // Границы для любых входных данных (правка из окна или файл проекта)
 export function cleanFx(c, patch = {}) {
@@ -38,6 +38,7 @@ export function cleanFx(c, patch = {}) {
   if ('x' in patch) n.x = clamp(num(patch.x, f.x), 0, 1);
   if ('y' in patch) n.y = clamp(num(patch.y, f.y), 0, 1);
   if ('scale' in patch) n.scale = clamp(num(patch.scale, f.scale), 0.05, 4);
+  if ('angle' in patch) n.angle = clamp(Math.round(num(patch.angle, f.angle) * 100) / 100, -3600, 3600);
   if ('opacity' in patch) n.opacity = clamp(num(patch.opacity, f.opacity), 0, 1);
   if ('blend' in patch) n.blend = BLENDS.includes(patch.blend) ? patch.blend : 'normal';
   if ('key' in patch) {
@@ -48,7 +49,7 @@ export function cleanFx(c, patch = {}) {
 }
 const pickFx = (c) => { const o = {}; for (const k of Object.keys(DEFAULT_FX)) if (c && k in c) o[k] = c[k]; return o; };
 export const fx = (c) => ({ ...DEFAULT_FX, ...pickFx(c) });
-export const isPlainFx = (c) => { const f = fx(c); return f.rot === 0 && !f.flipH && !f.flipV && !f.crop.l && !f.crop.t && !f.crop.r && !f.crop.b && f.x === 0.5 && f.y === 0.5 && f.scale === 1; };
+export const isPlainFx = (c) => { const f = fx(c); return f.rot === 0 && !f.flipH && !f.flipV && !f.crop.l && !f.crop.t && !f.crop.r && !f.crop.b && f.x === 0.5 && f.y === 0.5 && f.scale === 1 && f.angle === 0; };
 
 // ---------- время ----------
 // Во сколько раз кривая удлиняет клип: среднее 1 / множитель (куски исходника равные)

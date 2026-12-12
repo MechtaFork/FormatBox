@@ -8,7 +8,8 @@
 //   text    - подписи: дорожка track, start/end, размер, цвет, место, шрифт;
 //   tracks  - дорожки по порядку: main (одна), overlay, audio, text; у каждой muted, hidden, locked, volume.
 // Проект v1 (до 12.12: без tracks и overlay) открывается и переводится в v2 (loadProject).
-import { curveFactor, srcAt, cleanFx, DEFAULT_FX } from './clipfx.js';
+import { curveFactor, srcAt, cleanFx, DEFAULT_FX, fx } from './clipfx.js';
+import { cleanKf, propsOf } from './keys.js';
 
 export const MIN_LEN = 0.1;            // короче клип не обрезать
 export const IMAGE_LEN = 3;            // картинка по умолчанию, с
@@ -171,10 +172,13 @@ export function splitAt(p, t) {
   const i = l.findIndex((x) => t > x.start + MIN_LEN / 2 && t < x.end - MIN_LEN / 2);
   if (i < 0) return p;
   const c = p.video[i];
-  const cut = round3(c.in + (t - l[i].start) * c.speed);
+  // кадр исходника под отметкой - с кривой и реверсом (этап 4: закон ключей нашёл, что у клипа «назад» половинки
+  // показывали не тот кусок); у клипа «назад» левая половина - конец исходника
+  const cut = round3(srcAt(c, t - l[i].start));
   if (cut - c.in < MIN_LEN || c.out - cut < MIN_LEN) return p;
-  const left = { ...c, out: cut };
-  const right = { ...c, id: p.nextId, in: cut, trans: null };
+  const rev = fx(c).reverse;
+  const left = rev ? { ...c, in: cut } : { ...c, out: cut };
+  const right = rev ? { ...c, id: p.nextId, out: cut, trans: null } : { ...c, id: p.nextId, in: cut, trans: null };
   const video = [...p.video];
   video.splice(i, 1, left, right);
   const q = { ...p, nextId: p.nextId + 1, video };
@@ -335,10 +339,12 @@ export function loadProject(json) {
     if (c.audioOff) p = { ...p, video: p.video.map((v) => (v.id === id ? { ...v, audioOff: true } : v)) };
     p = { ...p, video: p.video.map((v) => (v.id === id ? { ...v, ...fxOf(c) } : v)) };
     if (c.kind === 'freeze') p = { ...p, video: p.video.map((v) => (v.id === id ? { ...v, kind: 'freeze', at: Math.max(0, num(c.at, 0)), hasAudio: false } : v)) };
+    p = { ...p, video: p.video.map((v) => (v.id === id ? withKf(v, cleanKf(c.kf, propsOf('video', v))) : v)) };
   }
   for (const a of d.audio) {
     p = addAudio(p, { src: null, name: String(a.name || ''), dur: a.dur, start: a.start, track: tr(a, 'audio') });
     p = updateAudio(p, p.audio[p.audio.length - 1].id, a);
+    p = { ...p, audio: p.audio.map((v, i) => (i === p.audio.length - 1 ? withKf(v, cleanKf(a.kf, ['volume'])) : v)) };
   }
   for (const x of d.text) {
     p = addText(p, { ...x, track: tr(x, 'text') });
@@ -372,8 +378,10 @@ function loadOverlay(p, o, tid) {
     x: clamp(num(o.x, 0.5), 0, 1), y: clamp(num(o.y, 0.5), 0, 1), scale: clamp(num(o.scale, 0.5), 0.05, 4), opacity: clamp(num(o.opacity, 1), 0, 1),
     hasAudio: !image && Boolean(o.hasAudio), ...(o.audioOff ? { audioOff: true } : {}), ...fxOf(o, true),
   };
-  return { ...q, nextId: q.nextId + 1, overlay: [...q.overlay, item] };
+  return { ...q, nextId: q.nextId + 1, overlay: [...q.overlay, withKf(item, cleanKf(o.kf, propsOf('overlay', item)))] };
 }
+// Ключевые кадры из файла (core/keys.js cleanKf); пустые - поля kf нет
+const withKf = (x, kf) => (kf ? { ...x, kf } : x);
 
 // Поля клипа этапа 3 из файла - через те же границы; только то, что отличается от умолчаний
 function fxOf(c, overlay = false) {
