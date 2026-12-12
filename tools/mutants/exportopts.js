@@ -17,6 +17,11 @@ export default [
   { name: 'eo: gif keeps sound', file: P, from: "'[gp2][gpal]paletteuse=dither=bayer:bayer_scale=4[vg]', '[aout]anullsink');\n    vo = 'vg'; ao = null;", to: "'[gp2][gpal]paletteuse=dither=bayer:bayer_scale=4[vg]', '[aout]anullsink');\n    vo = 'vg';", test: T },
   { name: 'eo: audio only keeps picture', file: P, from: '  if (isAudioOnly(opts)) { graph.push(`[${vo}]nullsink`); vo = null; }', to: '', test: T },
   { name: 'eo: plan gif fps uncapped', file: P, from: "const fps = opts.format === 'gif' ? Math.min(fps0, GIF_FPS) : fps0;", to: 'const fps = fps0;', test: T },
+  { name: 'ee: source count unchecked', file: 'electron/backend/editexport.js', from: "  if (sources.video.length !== p0.video.length ||", to: '  if (false ||', test: 'tests/core/editexport.test.js' },
+  { name: 'ee: audio not probed', file: 'electron/backend/editexport.js', from: "(c.kind === 'video' ? { ...c, hasAudio: await hasA(sources.video[k]) } : c)", to: '(c)', test: 'tests/core/editexport.test.js' },
+  { name: 'ee: options ignored', file: 'electron/backend/editexport.js', from: '{ output, ...o });', to: '{ output });', test: 'tests/core/editexport.test.js' },
+  { name: 'ee: name without tag', file: 'electron/backend/editexport.js', from: "saveResult(path.join(tmp, output), out.source, ext, out.dir, 'edit');", to: "saveResult(path.join(tmp, output), out.source, ext, out.dir, '');", test: 'tests/core/editexport.test.js' },
+  { name: 'ee: temp left behind', file: 'electron/backend/editexport.js', from: '    fs.rmSync(tmp, { recursive: true, force: true });', to: '', test: 'tests/core/editexport.test.js' },
 ];
 
 const E = 'web/app/editor.js';

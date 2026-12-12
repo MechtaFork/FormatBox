@@ -22,6 +22,9 @@ test('чистка и правка: эквалайзер - целые ±12, го
     if ('denoise' in s) assert.ok(s.denoise >= 1 && s.denoise <= 100);
     if ('norm' in s) assert.equal(s.norm, true);
   }
+  for (const v of ['yes', 1, 'true', {}]) assert.equal(A.cleanSound({ norm: v }).norm, undefined, `norm ${JSON.stringify(v)}`);
+  // голос «Эхо» - те числа, что в справке и в просмотре: отвод 60 мс, вход 0,8, выход 0,88, затухание 0,4
+  assert.equal(A.soundFilters({ sound: { voice: 'echo' } }), 'aecho=0.8:0.88:60:0.4');
   let p = T.addClip(T.newProject(), { src: 'a', name: 'a.mp4', dur: 3 });
   p = T.addAudio(p, { src: 'b', name: 'b.wav', dur: 5, start: 0 });
   p = A.setSound(p, 'video', p.video[0].id, { bass: 6, voice: 'echo' });
@@ -74,7 +77,8 @@ test('метки ритма: щелчки 80-170 ударов в минуту с
   const r = rng(802);
   const sr = 22050;
   for (let k = 0; k < 24; k++) {
-    const bpm = 80 + r() * 90, off = r() * 0.4, dur = 12;
+    // длинные записи (40 с) - малая ошибка шага иначе копится к концу
+    const bpm = 80 + r() * 90, off = r() * 0.4, dur = k % 3 === 0 ? 40 : 12;
     const s = new Float32Array(sr * dur);
     for (let i = 0; i < s.length; i++) s[i] = (r() - 0.5) * 0.02;
     const truth = [];

@@ -9,6 +9,7 @@ import { findOffice, findPandoc, convertOffice, LIBREOFFICE_URL } from './backen
 import { saveBytes } from './backend/files.js';
 import { createGuard, checkTarget, checkTag } from './backend/guard.js';
 import { extractTo } from './backend/extract.js';
+import { editExport } from './backend/editexport.js';
 import { loadState, saveState, fitToDisplays } from './backend/window-state.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -130,6 +131,16 @@ function registerIpc() {
   ipcMain.handle('fb:ffmpeg-bytes', (e, { id, bytes, ext, source, to, opts, outDir, tag }) => withJob(id, async (signal) => done(await convertBytes(await ffmpegBin(), { bytes, ext: checkTarget(ext), source: guard.file(source), to: checkTarget(to), opts, outDir: guard.outDir(outDir), tag: checkTag(tag) }, { signal, progress: progressSender(e, id) }))));
   ipcMain.handle('fb:decode', (e, { id, input, opts }) => withJob(id, async (signal) => ({ bytes: await decodeToWav(await ffmpegBin(), { input: guard.file(input), opts }, { signal }) })));
   ipcMain.handle('fb:office', (e, { id, input, from, to, outDir }) => withJob(id, async (signal) => { await toolsReady; return done(await convertOffice({ tools, input: guard.file(input), from: checkTarget(from), to: checkTarget(to), outDir: guard.outDir(outDir) }, { signal })); }));
+  // видеоредактор: план строит главный процесс из проекта; пути - только разрешённые (выбранные/перетащенные) файлы
+  ipcMain.handle('fb:edit-export', (e, { id, project, sources, texts, opts, outDir }) => withJob(id, async (signal) => {
+    // путь - только разрешённый файл; без пути - байты (их пишет editExport во временную папку)
+    const one = (f) => (typeof f === 'string' ? guard.file(f) : { bytes: f?.bytes, ext: f?.ext });
+    const src = { video: (sources?.video || []).map(one), overlay: (sources?.overlay || []).map(one), audio: (sources?.audio || []).map(one), bg: sources?.bg ? one(sources.bg) : null };
+    const first = [...src.video, ...src.audio, ...src.overlay].find((f) => typeof f === 'string');
+    const dir = guard.outDir(outDir);
+    const source = first || path.join(dir || app.getPath('documents'), 'video.mp4');
+    return done(await editExport(await ffmpegBin(), { project, sources: src, texts: (texts || []).map((x) => ({ bytes: x.bytes })), opts, out: { dir, source } }, { signal, progress: progressSender(e, id) }));
+  }));
   ipcMain.handle('fb:cancel', (e, id) => { jobs.get(id)?.abort(); return true; });
   // без исходного файла (текст в 3D) результат кладётся в выбранную папку или в «Документы»
   ipcMain.handle('fb:save', (e, { bytes, source, name, to, outDir, tag }) => {

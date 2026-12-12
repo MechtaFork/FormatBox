@@ -24,7 +24,14 @@ test('имя стикера: туда и обратно для каждого в
 
 const cross = (a, b, c, d) => {
   const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
-  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+  if (o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0) return true;
+  // стороны на одной прямой, налезающие друг на друга (контур «сложился»), - тоже пересечение
+  if (o(a, b, c) === 0 && o(a, b, d) === 0) {
+    const ax = Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1]) ? 0 : 1;
+    const [p0, p1] = [Math.min(a[ax], b[ax]), Math.max(a[ax], b[ax])], [q0, q1] = [Math.min(c[ax], d[ax]), Math.max(c[ax], d[ax])];
+    return Math.min(p1, q1) - Math.max(p0, q0) > 1e-9;
+  }
+  return false;
 };
 test('фигуры: точки в квадрате 0..1, контур без самопересечений, площадь разумная; симметрия - у симметричных', () => {
   const MIRROR_X = ['rect', 'round', 'circle', 'star', 'heart', 'burst', 'cross'];

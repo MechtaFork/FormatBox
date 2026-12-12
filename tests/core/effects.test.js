@@ -79,7 +79,9 @@ test('настоящий ffmpeg: размытие и свечение - сигм
     const b = run(BAR, seg({ blur: k }));
     for (const x of [180, Math.round(180 + s), Math.round(179 - s)]) assert.ok(Math.abs(px(b, x, 90)[1] - at(s, x)) < 16, `blur ${k} x=${x}: ${px(b, x, 90)[1]} != ${Math.round(at(s, x))}`);
   }
-  const k = 60, s = FX.blurSigma(FX.glowK(k), H);
+  // сила 20: копия размыта как при 30 (нижний порог), смешана на 20 %
+  assert.equal(FX.glowK(20), 30);
+  const k = 20, s = FX.blurSigma(FX.glowK(k), H);
   const g = run(BAR, seg({ glow: k }));
   const x = Math.round(180 + s), v = px(g, x, 90)[1];
   assert.ok(Math.abs(v - at(s, x) * (k / 100)) < 14, `glow: ${v} != ${Math.round(at(s, x) * k / 100)}`);
@@ -97,6 +99,13 @@ test('настоящий ffmpeg: виньетка - яркость точки = 
       assert.ok(Math.abs(px(b, x, y)[1] - want) < 8, `k=${k} (${x},${y}): ${px(b, x, y)[1]} != ${Math.round(want)}`);
     }
   }
+});
+
+test('числа эффектов, которые обещает справка и рисует просмотр: клетка пикселей, сила зерна', () => {
+  assert.equal(FX.pixelCell(100, 720), 32);
+  assert.equal(FX.pixelCell(50, 180), 6);
+  assert.equal(FX.grainAmp(100), 40);
+  assert.equal(FX.grainAmp(60), 24);
 });
 
 test('настоящий ffmpeg: пиксели - клеток в строке столько же, сколько в просмотре; тряска сдвигает кадр так, как считает просмотр', { skip: ff ? false : 'ffmpeg not installed' }, () => {

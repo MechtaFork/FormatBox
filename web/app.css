@@ -35,7 +35,9 @@ select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231b2030' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
 }
 select option { color: #1b2030; background: #fff; }
-button { cursor: pointer; }
+button { cursor: pointer; transition: background-color .15s ease, border-color .15s ease, color .15s ease, filter .15s ease, box-shadow .15s ease; }
+/* UI/UX: нажатие видно - кнопка чуть «утапливается» (кроме перетаскиваемого и частей списка) */
+button:active:not(:disabled):not(.dd-btn) { filter: brightness(0.92); }
 button:hover:not(:disabled) { border-color: var(--glass-border-strong); background: var(--glass-bg-strong); filter: brightness(1.08); }
 button:disabled { opacity: 0.45; cursor: default; }
 button.primary { background: var(--accent-grad); color: var(--on-accent); border-color: transparent; font-weight: 600; }
@@ -410,7 +412,8 @@ body { gap: 14px; padding: 14px; }
 @media (max-width: 900px) {
   .home-main, .ed-top { grid-template-columns: 1fr; }
   .modes { grid-template-columns: 1fr; }
-  .ed-insp { height: auto; min-height: 0; max-height: none; }
+  /* узкое окно: свойства под просмотром не длиннее полэкрана - шкала рядом, а не в самом низу страницы */
+  .ed-insp { height: auto; min-height: 0; max-height: 46vh; }
 }
 @media (max-width: 760px) {
   body { padding: 8px; gap: 10px; }
@@ -617,3 +620,8 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 :root[data-theme="light"] .ed-exportbox { box-shadow: 0 18px 50px rgba(30, 40, 70, 0.22); }
 .ed-exportbox .ed-sub { margin: 0; padding: 0; border: 0; }
 .ed-exportbox p { margin: 0; font-size: 12.5px; }
+
+/* UI/UX (задание 79): «меньше движения» в системе - без анимаций и плавных переходов */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

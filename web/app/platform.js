@@ -110,6 +110,8 @@ function desktopPlatform(fb) {
     },
     async save(job, bytes, to, tag = '') { return fb.save({ bytes, source: job.src.path || null, name: job.name, to, outDir, tag }); },
     async extract(job, entries) { return fb.extract({ entries, source: job.src.path, outDir }); },
+    // видеоредактор: экспорт родным ffmpeg (план строит главный процесс), ход и остановка - как у заданий
+    editExport: fb.editExport ? (payload, ctl) => call('editExport', { ...payload, outDir }, ctl) : null,
     show: (p) => fb.show(p),
     getOffice: () => fb.getOffice(),
     async recheck() { Object.assign(platform.info, await fb.recheck()); return platform.info; },

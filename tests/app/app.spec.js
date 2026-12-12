@@ -169,3 +169,38 @@ test('ПК, ревью №6: текст в 3D кладётся в «Докуме
   expect(fs.statSync(path.join(dir, jobs[1].result.name)).size).toBeLessThanOrEqual(0.05 * 1024 * 1024);
   await app.close();
 });
+
+test('ПК, видеоредактор: экспорт родным ffmpeg - 1080p 60 к/с рядом с клипом («clip-edit.mp4»), с подписью и стикером; чужой путь в проекте не пускает', async () => {
+  test.setTimeout(240000);
+  const { app, page } = await launch();
+  const dir = workDir('clip.mp4');
+  const clip = path.join(dir, 'clip.mp4');
+  await page.click('#tabEditor');
+  await page.setInputFiles('#edFile', [clip]);
+  await page.waitForFunction(() => window.formatboxApp.editor.project.video.length === 1);
+  await page.click('#edAddText');
+  await page.click('#edAddSticker');
+  await page.locator('#edStickers .ed-stk[data-sticker="star"]').click();
+  await page.waitForFunction(() => window.formatboxApp.editor.project.overlay.length === 1);
+  await page.evaluate(() => localStorage.setItem('fb.exportOpts', JSON.stringify({ format: 'mp4', res: 1080, fps: 60, quality: 'normal' })));
+  await page.click('#edExportOpts');
+  await page.locator('#edExportBox #edExportRes').selectOption('1080');
+  await page.locator('#edExportBox #edExportFps').selectOption('60');
+  await page.mouse.click(5, 5);
+  await page.click('#edExport');
+  await page.waitForFunction(() => document.querySelector('#editorRoot').dataset.exportPath, null, { timeout: 200000 });
+  const out = await page.evaluate(() => document.querySelector('#editorRoot').dataset.exportPath);
+  expect(path.dirname(out)).toBe(dir);
+  expect(path.basename(out)).toBe('clip-edit.mp4');
+  const { findFfmpeg } = await import('../../electron/backend/ffmpeg.js');
+  const ff = await findFfmpeg();
+  const { spawnSync } = await import('node:child_process');
+  const info = spawnSync(ff.bin, ['-hide_banner', '-i', out], { encoding: 'utf8' }).stderr;
+  expect(info).toMatch(/Video: h264[^\n]*1920x1080[^\n]*60 fps/);
+  expect(info).toMatch(/Audio: aac/);
+  // окно не может подсунуть чужой файл: путь, которого пользователь не выбирал, - отказ
+  const evil = await page.evaluate(async () => window.formatbox.editExport({ id: 'x1', project: '{}', sources: { video: ['C:/Windows/win.ini'], overlay: [], audio: [] }, texts: [], opts: {} }));
+  expect(evil.ok).toBe(false);
+  expect(evil.error).toMatch(/not-allowed/);
+  await app.close();
+});

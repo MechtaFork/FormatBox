@@ -1548,6 +1548,8 @@ export function createEditor(root, { app, t, toast }) {
     const signal = exportCtl.signal;
     render();
     try {
+      // ПК: родной ffmpeg (быстро, 4K60) - главный процесс сам строит план из проекта
+      if (app.platform.editExport) { await nativeExport(p, signal); return; }
       const { ffmpegRun, ffmpegHasAudio } = await import('./ffmpeg-web.js');
       const files = [];
       const names = { video: [], audio: [], text: [] };
@@ -1619,6 +1621,29 @@ export function createEditor(root, { app, t, toast }) {
     }
   }
 
+  // Этап 10б. Экспорт в ПК-версии: пути файлов (или байты, если пути нет - стикер), картинки подписей, настройки
+  async function nativeExport(p, signal) {
+    const src = async (m) => {
+      if (m.path) return m.path;
+      const ext = (m.file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
+      return { bytes: new Uint8Array(await m.file.arrayBuffer()), ext };
+    };
+    const sources = { video: [], overlay: [], audio: [], bg: null };
+    for (const c of p.video) sources.video.push(await src(media.get(c.src)));
+    for (const o of p.overlay) sources.overlay.push(await src(media.get(o.src)));
+    for (const a of p.audio) sources.audio.push(await src(media.get(a.src)));
+    const bgi = CV.bgOf(p);
+    if (bgi?.kind === 'image' && media.get(bgi.src)) sources.bg = await src(media.get(bgi.src));
+    const texts = [];
+    for (const x of p.text) texts.push({ bytes: await textPng(x) });
+    if (signal.aborted) throw new Error('canceled');
+    const res = await app.platform.editExport({ project: T.saveProject(p), sources, texts, opts: exportOpts }, { signal, progress: (v) => { $('#edExport').textContent = t('ed.exporting', { p: Math.round(v * 100) }); root.dataset.exportProgress = String(v); } });
+    root.dataset.exported = String(res.bytes);
+    root.dataset.exportName = res.name;
+    root.dataset.exportPath = res.path;
+    toast(t('ed.exported', { name: res.name }));
+  }
+
   // Этап 10. Настройки экспорта: формат, разрешение, кадров в секунду, качество; запоминаются; отмена идущего
   const EXPORT_MIME = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', gif: 'image/gif', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4' };
   const exportLabel = () => `${t('ed.export')} ${exportOpts.format.toUpperCase()}`;
@@ -1676,6 +1701,14 @@ export function createEditor(root, { app, t, toast }) {
     if (!exportBox.hidden && !path.includes(exportBox) && !path.includes($('#edExportOpts')) && !path.some((n) => n.classList?.contains('dd-pop'))) { exportBox.hidden = true; $('#edExportOpts').setAttribute('aria-expanded', 'false'); }
   });
   $('#edExportCancel').addEventListener('click', () => exportCtl?.abort());
+  // Esc закрывает окна стикеров и настроек экспорта, фокус - обратно на их кнопку
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    for (const [box, btn] of [[exportBox, '#edExportOpts'], [stickerBox, '#edAddSticker']]) {
+      if (box.hidden || document.querySelector('.dd-pop')) continue;
+      box.hidden = true; $(btn).setAttribute('aria-expanded', 'false'); $(btn).focus(); e.stopPropagation();
+    }
+  }, true);
 
   // ---------- мышь в просмотре ----------
   // Щелчок по картинке выбирает то, что сверху (поверх, потом главный клип); тянуть - место (x, y), колёсико над
@@ -1767,6 +1800,8 @@ export function createEditor(root, { app, t, toast }) {
     if (!f) { render(); return; }
     try {
       const key = await loadMedia(f, 'image');
+      // ПК: путь картинки фона - для экспорта родным ffmpeg
+      if (app.platform.desktop && window.formatbox?.pathFor) { try { media.get(key).path = window.formatbox.pathFor(f) || null; } catch { /* без пути - байтами */ } }
       apply(CV.setBg(P(), { kind: 'image', name: f.name, src: key }));
     } catch { toast(`${f.name}: ${t('err.unsupported')}`); }
   });
