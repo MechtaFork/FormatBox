@@ -1133,6 +1133,13 @@ export function createEditor(root, { app, t, toast }) {
       else {
         box.append(field('ed.in', numIn(it.in, 0.1, (v) => apply(K.updateOverlay(p, id, { in: v, out: it.out })), { max: it.dur })));
         box.append(field('ed.out', numIn(it.out, 0.1, (v) => apply(K.updateOverlay(p, id, { in: it.in, out: v })), { max: it.dur })));
+        // фон в видео (п. 12, только ПК): кусок клипа без фона - поверх видна главная дорожка
+        if (window.formatbox?.aiVideoCut && it.kind === 'video') {
+          const cb = actBtn(bgJob?.id === id ? 'ed.bgCutStop' : 'ed.bgCut', () => (bgJob?.id === id ? bgJob.stop() : !bgJob && cutClipBg(it)));
+          cb.id = 'edBgCut'; cb.title = t('ed.bgCutTip'); cb.disabled = Boolean(bgJob && bgJob.id !== id);
+          if (bgJob?.id === id) cb.textContent = bgJob.text;
+          box.append(cb);
+        }
         if (it.hasAudio) box.append(kField('overlay', it, 'ed.volume', 'volume', 100, 5, { max: 200 }));
         box.append(field('ed.speed', selIn(String(it.speed), SPEED_OPTS, (v) => apply(K.updateOverlay(p, id, { speed: +v })))));
       }
@@ -1467,6 +1474,46 @@ export function createEditor(root, { app, t, toast }) {
   // «Кадр по человеку» (ПК, ИИ офлайн): вертикальный кадр (16:9 -> 9:16), клип заполняет его, камера едет за главным
   // предметом - центр маски U²-Net (u2netp, модель качается при первом нажатии) каждые 0,5 с, путь сглажен; ключи x/y
   // и масштаб - одной правкой (Ctrl+Z).
+  // Фон в видео: u2netp (скачать при первом разе), кусок клипа покадрово в главном процессе -> WebM с прозрачностью,
+  // клип переходит на копию (K.swapSource), отмена - Ctrl+Z
+  let bgJob = null;
+  async function cutClipBg(it) {
+    const m = media.get(it.src);
+    if (!m?.path) { toast(t('ed.bgCutNoPath')); return; }
+    const fb = window.formatbox;
+    const jid = `bg-${Date.now()}`;
+    const show = (text) => { bgJob.text = text; const b = $('#edBgCut'); if (b) b.textContent = text; };
+    bgJob = { id: it.id, text: t('ed.bgCutRun', { p: 0 }), stop: () => fb.cancel(jid) };
+    renderInspector();
+    let off = null;
+    try {
+      const info = await fb.aiInfo();
+      if (info.models?.u2netp?.state !== 'ready') {
+        const gid = `${jid}-get`;
+        bgJob.stop = () => fb.cancel(gid);
+        off = fb.onProgress(({ id, p }) => { if (id === gid) show(t('ed.reframeGet', { p: Math.round(p * 100) })); });
+        const r = await fb.aiGet({ id: gid, model: 'u2netp' });
+        off(); off = null;
+        if (!r.ok) throw new Error(String(r.error || '').split(':')[0] === 'offline' ? 'ai-offline' : r.error);
+        bgJob.stop = () => fb.cancel(jid);
+      }
+      off = fb.onProgress(({ id, p }) => { if (id === jid) show(t('ed.bgCutRun', { p: Math.round(p * 100) })); });
+      const r = await fb.aiVideoCut({ id: jid, input: m.path, from: it.in, to: it.out });
+      if (!r.ok) throw new Error(r.error);
+      const name = `${(it.name || 'video').replace(/\.[^.]+$/, '')}-bg.webm`;
+      const key = await loadMedia(new File([await fb.read(r.path)], name, { type: 'video/webm' }), 'video');
+      const nm = media.get(key);
+      nm.path = r.path;
+      const q = K.swapSource(P(), 'overlay', it.id, { src: key, name, dur: nm.dur || (it.out - it.in), hasAudio: it.hasAudio });
+      root.dataset.bgCut = `${it.id}|${name}`;
+      apply(q);
+      toast(t('ed.bgCutDone'));
+    } catch (e) {
+      const msg = String(e?.message || 'failed');
+      root.dataset.bgCutError = msg;
+      if (msg !== 'canceled') toast(errorText(t, msg)); else toast(t('ed.bgCutStopped'));
+    } finally { off?.(); bgJob = null; renderInspector(); }
+  }
   let reframeJob = null;
   async function reframeClip(it) {
     const m = media.get(it.src);

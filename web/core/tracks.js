@@ -113,6 +113,17 @@ export function updateOverlay(p, id, patch) {
   return { ...p, overlay: p.overlay.map((x) => (x.id === id ? n : x)) };
 }
 
+// Файл клипа заменён готовой копией его куска [in, out] (фон в видео, п. 12): копия начинается с 0, длина клипа на шкале,
+// место, скорость, эффекты и ключи - те же. Запертая дорожка - без изменений.
+export function swapSource(p, items, id, { src, name, dur, hasAudio }) {
+  const list = items === 'video' ? p.video : p.overlay;
+  const c = list.find((x) => x.id === id);
+  if (!c || c.kind !== 'video' || isLocked(p, items, id) || !(num(dur, 0) > 0)) return p;
+  const len = Math.min(c.out - c.in, num(dur, 0));
+  const n = { ...c, src, name: name || c.name, dur: num(dur, 0), in: 0, out: len, hasAudio: Boolean(hasAudio), alpha: true };
+  return items === 'video' ? { ...p, video: p.video.map((x) => (x.id === id ? n : x)) } : { ...p, overlay: p.overlay.map((x) => (x.id === id ? n : x)) };
+}
+
 export function removeOverlay(p, id) {
   if (!p.overlay.some((x) => x.id === id) || isLocked(p, 'overlay', id)) return p;
   return { ...p, overlay: p.overlay.filter((x) => x.id !== id) };

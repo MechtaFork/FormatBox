@@ -361,3 +361,30 @@ test('withTracks: проект v1 в памяти -> v2 (по дорожке з�
   assert.equal(K.withTracks(p), p);
   assert.equal(v1.v, 1, 'старый не меняется');
 });
+
+test('фон в видео: клип переходит на копию куска - с 0, та же длина на шкале, место, эффекты; метка alpha переживает сохранение и даёт декодер libvpx-vp9; запертая дорожка - без изменений', async () => {
+  const { exportPlan } = await import('../../web/core/editplan.js');
+  let p = T.newProject('16:9');
+  p = T.addClip(p, { src: 'v', name: 'bg.mp4', dur: 10 });
+  p = K.addOverlay(p, { src: 'o', name: 'man.mp4', dur: 8 }, { start: 1 });
+  const id = p.overlay[0].id;
+  p = K.updateOverlay(p, id, { in: 2, out: 5, x: 0.3 });
+  p = K.setFx(p, 'overlay', id, { flipH: true });
+  const len0 = K.overlayLen(p.overlay[0]);
+  const q = K.swapSource(p, 'overlay', id, { src: 'cut', name: 'man-bg.webm', dur: 3.02, hasAudio: true });
+  const o = q.overlay[0];
+  assert.deepEqual([o.src, o.name, o.in, o.start, o.x, o.flipH, o.alpha], ['cut', 'man-bg.webm', 0, 1, 0.3, true, true]);
+  assert.ok(Math.abs(K.overlayLen(o) - len0) < 1e-9, 'длина на шкале та же');
+  assert.equal(K.swapSource(q, 'overlay', id, { src: 'x', dur: 0 }), q, 'пустая копия - без изменений');
+  const back = T.loadProject(T.saveProject(q));
+  assert.equal(back.overlay[0].alpha, true);
+  const files = { video: ['bg.mp4'], overlay: ['man-bg.webm'], audio: [], text: [] };
+  const args = exportPlan(back, files).args;
+  const at = args.indexOf('man-bg.webm');
+  assert.deepEqual(args.slice(at - 3, at), ['-c:v', 'libvpx-vp9', '-i']);
+  assert.ok(!exportPlan(p, { ...files, overlay: ['man.mp4'] }).args.includes('libvpx-vp9'), 'обычный клип - обычный декодер');
+  const locked = K.setTrack(p, p.overlay[0].track, { locked: true });
+  assert.equal(K.swapSource(locked, 'overlay', id, { src: 'cut', dur: 3 }), locked);
+  const img = K.addOverlay(p, { src: 'i', name: 'a.png', kind: 'image' });
+  assert.equal(K.swapSource(img, 'overlay', img.overlay[1].id, { src: 'cut', dur: 3 }), img, 'картинка - не видео');
+});

@@ -19,7 +19,7 @@ export default [
   { name: 'eo: plan gif fps uncapped', file: P, from: "const fps = opts.format === 'gif' ? Math.min(fps0, GIF_FPS) : fps0;", to: 'const fps = fps0;', test: T },
   { name: 'ee: source count unchecked', file: 'electron/backend/editexport.js', from: "  if (sources.video.length !== p0.video.length ||", to: '  if (false ||', test: 'tests/core/editexport.test.js' },
   { name: 'ee: audio not probed', file: 'electron/backend/editexport.js', from: "(c.kind === 'video' ? { ...c, hasAudio: await hasA(sources.video[k]) } : c)", to: '(c)', test: 'tests/core/editexport.test.js' },
-  { name: 'ee: options ignored', file: 'electron/backend/editexport.js', from: '{ output, ...o });', to: '{ output });', test: 'tests/core/editexport.test.js' },
+  { name: 'ee: options ignored', file: 'electron/backend/editexport.js', from: '{ output, ...o, stab });', to: '{ output, stab });', test: 'tests/core/editexport.test.js' },
   { name: 'ee: name without tag', file: 'electron/backend/editexport.js', from: "saveResult(r.file, out.source, r.ext, out.dir, 'edit');", to: "saveResult(r.file, out.source, r.ext, out.dir, '');", test: 'tests/core/editexport.test.js' },
   { name: 'ee: temp left behind', file: 'electron/backend/editexport.js', from: '    fs.rmSync(tmp, { recursive: true, force: true });', to: '', test: 'tests/core/editexport.test.js' },
 ];

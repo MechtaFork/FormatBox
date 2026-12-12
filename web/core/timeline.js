@@ -412,7 +412,7 @@ function loadOverlay(p, o, tid) {
     id: q.nextId, track, src: null, name: String(o.name || ''), kind: image ? 'image' : 'video', dur, in: a, out: clamp(num(o.out, dur), a + MIN_LEN, dur),
     speed: clamp(num(o.speed, 1), SPEEDS[0], SPEEDS[1]), volume: clamp(num(o.volume, 1), 0, 2), start: Math.max(0, num(o.start, 0)),
     x: clamp(num(o.x, 0.5), 0, 1), y: clamp(num(o.y, 0.5), 0, 1), scale: clamp(num(o.scale, 0.5), 0.05, 4), opacity: clamp(num(o.opacity, 1), 0, 1),
-    hasAudio: !image && Boolean(o.hasAudio), ...(o.audioOff ? { audioOff: true } : {}), ...fxOf(o, true), ...cleanClipColor(o, q.luts || {}),
+    hasAudio: !image && Boolean(o.hasAudio), ...(o.audioOff ? { audioOff: true } : {}), ...(o.alpha && !image ? { alpha: true } : {}), ...fxOf(o, true), ...cleanClipColor(o, q.luts || {}),
   };
   return { ...q, nextId: q.nextId + 1, overlay: [...q.overlay, withSound(withKf(item, cleanKf(o.kf, propsOf('overlay', item))), { sound: o.sound })] };
 }

@@ -4,6 +4,9 @@
 
 First version, written in one go in the cloud; waits for Alexey's check on a real computer.
 
+- 12.12 (П-695): video editor - "Split by scenes", "Frame by person (AI)" 16:9 -> 9:16 (desktop), "Stabilize"
+  (desktop: two vidstab passes; browser: deshake), "Remove background (AI)" for an overlay clip (desktop: u2netp frame
+  by frame into a transparent WebM copy, the main track shows through).
 - 12.12 (П-596, Alexey's "download it" to В-22): photo editor offline AI in the desktop app - background cut-out with
   U²-Net (u2netp fast by default, u2net precise; onnxruntime-node) and AI ×2 upscale (Real-ESRGAN x4plus,
   realesrgan-ncnn-vulkan); the models download on first use from the official releases with progress and Cancel,

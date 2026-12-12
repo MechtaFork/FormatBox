@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('formatbox', {
   aiGet: (job) => ipcRenderer.invoke('fb:ai-get', job),
   aiCutout: (job) => ipcRenderer.invoke('fb:ai-cutout', job),
   aiUpscale: (job) => ipcRenderer.invoke('fb:ai-upscale', job),
+  aiVideoCut: (job) => ipcRenderer.invoke('fb:ai-videocut', job),
   cancel: (id) => ipcRenderer.invoke('fb:cancel', id),
   save: (msg) => ipcRenderer.invoke('fb:save', msg),
   extract: (msg) => ipcRenderer.invoke('fb:extract', msg),

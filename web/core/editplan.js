@@ -201,6 +201,7 @@ export function exportPlan(p, files, { fps: fps0 = 30, crf, output = 'out.mp4', 
     const tp = trackProps(p, o.track);
     const len = ((o.out - o.in) / o.speed) * curveFactor(o.curve);
     if (o.kind === 'image') args.push('-loop', '1', '-t', r3(len), '-i', files.overlay[k]);
+    else if (o.alpha) args.push('-c:v', 'libvpx-vp9', '-i', files.overlay[k]);   // копия без фона: родной vp9 теряет прозрачность
     else args.push('-i', files.overlay[k]);
     const i = n++;
     if (!tp.hidden) {

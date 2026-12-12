@@ -15,6 +15,7 @@ import { findWhisper, checkWhisper, modelDirs, listModels, loadSaved, saveSaved,
 import { loadState, saveState, fitToDisplays } from './backend/window-state.js';
 import { ensureModel, modelsInfo, modelState, modelPath, MODELS } from './backend/aimodels.js';
 import { runU2, upscale4 } from './backend/aiphoto.js';
+import { cutoutVideo } from './backend/videocut.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.join(HERE, '..', 'web');
@@ -191,6 +192,14 @@ function registerIpc() {
     const m = aiModel(model);
     if (m === 'esrgan' || modelState(aiDir(), m, aiCatalog) !== 'ready') throw new Error('no-model');
     return { pred: await runU2(modelPath(aiDir(), m, aiCatalog), input) };
+  }));
+  // фон в видео (п. 12): кусок клипа покадрово через u2netp -> WebM с прозрачностью в кэше; окно читает копию через fb:read
+  ipcMain.handle('fb:ai-videocut', (e, { id, input, from, to }) => withJob(id, async (signal) => {
+    if (modelState(aiDir(), 'u2netp', aiCatalog) !== 'ready') throw new Error('no-model');
+    const dir = process.env.FORMATBOX_CUT_DIR || path.join(app.getPath('userData'), 'bg-cut');
+    const res = await cutoutVideo(await ffmpegBin(), guard.file(input), dir, { modelFile: modelPath(aiDir(), 'u2netp', aiCatalog), from: Number(from) || 0, to: Number(to) || undefined, signal, progress: progressSender(e, id) });
+    guard.allowFile(res.path);
+    return res;
   }));
   ipcMain.handle('fb:ai-upscale', (e, { id, png }) => withJob(id, async (signal) => {
     if (modelState(aiDir(), 'esrgan', aiCatalog) !== 'ready') throw new Error('no-model');
