@@ -1,6 +1,7 @@
 // Видеоредактор, этап 1 (шкала): привязка (магнит) и удаление со сдвигом. Ядро без окна, проект не меняется -
 // каждая функция возвращает новый (отмена и повтор стоят на этом, см. timeline.js).
 import { layout, removeClip } from './timeline.js';
+import { beatMarks } from './audiofx.js';
 
 const uniq = (a) => [...new Set(a.map((v) => Math.round(v * 1000) / 1000))].sort((x, y) => x - y);
 
@@ -10,7 +11,8 @@ export function snapPoints(p, { exclude = [], playhead } = {}) {
   const pts = [0];
   const l = layout(p);
   p.video.forEach((c, i) => { if (!skip.has(c.id)) pts.push(l[i].start, l[i].end); });
-  for (const a of p.audio) if (!skip.has(a.id)) pts.push(a.start, a.start + (a.out - a.in) / (a.speed || 1));
+  // этап 8: и метки ритма музыки - нарезка под бит (у той музыки, что тянут сейчас, метки едут вместе с ней)
+  for (const a of p.audio) { if (!skip.has(a.id)) pts.push(a.start, a.start + (a.out - a.in) / (a.speed || 1), ...beatMarks(a)); }
   for (const o of p.overlay || []) if (!skip.has(o.id)) pts.push(o.start, o.start + (o.out - o.in) / o.speed);
   for (const x of p.text) if (!skip.has(x.id)) pts.push(x.start, x.end);
   if (Number.isFinite(playhead)) pts.push(playhead);

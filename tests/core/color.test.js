@@ -93,6 +93,9 @@ test('тон: светлее на входе - не темнее на выход
     const c0 = { ...zero, contrast: e.contrast }, c1 = { ...zero, contrast: Math.min(200, e.contrast + d) };
     for (let v = 0; v < 256; v++) { const a = C.toneFn(c0, 1)(v), b = C.toneFn(c1, 1)(v); if (v < 127) assert.ok(b <= a); if (v > 128) assert.ok(b >= a); }
   }
+  // и правда двигают (не просто «не в другую сторону»): оттенок +50 убавляет зелёный, контраст +50 разводит тёмное и светлое
+  assert.ok(C.toneFn({ ...zero, tint: 50 }, 1)(128) < 128 - 3, 'оттенок не трогает зелёный');
+  assert.ok(C.toneFn({ ...zero, contrast: 50 }, 1)(40) < 40 - 5 && C.toneFn({ ...zero, contrast: 50 }, 1)(215) > 215 + 5, 'контраст не работает');
 });
 
 test('насыщенность: -100 - серое (r = g = b), 0 - как было, сумма строк матрицы 1 (серое остаётся серым)', () => {
@@ -161,7 +164,9 @@ test('LUT .cube: «ничего не меняет» ничего не меняе
   }
   const dom = C.parseCube('DOMAIN_MIN 0 0 0\nDOMAIN_MAX 2 2 2\nLUT_3D_SIZE 2\n0 0 0\n2 0 0\n0 2 0\n2 2 0\n0 0 2\n2 0 2\n0 2 2\n2 2 2');
   assert.ok(Math.abs(C.lutAt(dom, 0.5, 0.25, 1)[0] - 0.5) < 1e-6, 'область 0..2 приводится к 0..1');
-  for (const bad of ['', 'LUT_3D_SIZE 2\n0 0 0', 'LUT_1D_SIZE 4\n0 0 0', 'LUT_3D_SIZE 1\n0 0 0', 'LUT_3D_SIZE 99', `LUT_3D_SIZE 2\n${'0 0 x\n'.repeat(8)}`, '1 2 3', `LUT_3D_SIZE 2\n${'0 0 0\n'.repeat(9)}`, 42]) {
+  const mid = C.parseCube(`DOMAIN_MIN 0 0 0\nDOMAIN_MAX 2 2 2\nLUT_3D_SIZE 2\n${'1 1 1\n'.repeat(8)}`);
+  assert.ok(Math.abs(C.lutAt(mid, 0.3, 0.6, 0.9)[1] - 0.5) < 1e-6, 'в области 0..2 значение 1 - это середина');
+  for (const bad of ['', 'LUT_3D_SIZE 2\n0 0 0', 'LUT_1D_SIZE 4\n0 0 0', 'LUT_3D_SIZE 1\n0 0 0', 'LUT_3D_SIZE 99', `LUT_3D_SIZE 2\n${'0 0 x\n'.repeat(8)}`, '1 2 3', `LUT_3D_SIZE 2\n${'0 0 0\n'.repeat(9)}`, `LUT_1D_SIZE 4\nLUT_3D_SIZE 2\n${'0 0 0\n'.repeat(8)}`, 42]) {
     assert.throws(() => C.parseCube(bad), /bad-lut/, JSON.stringify(bad).slice(0, 40));
   }
 });

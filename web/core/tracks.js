@@ -146,7 +146,7 @@ export function detachAudio(p, items, id, { track: tid } = {}) {
   let t = tid ? trackOf(q, tid) : tracksOf(q, 'audio').find((x) => !x.locked);
   if (!t || t.kind !== 'audio' || t.locked) { q = addTrack(q, 'audio'); t = q.tracks[q.tracks.length - 1]; }
   const start = items === 'video' ? layout(q).find((x) => x.id === id).start : c.start;
-  const a = { id: q.nextId, track: t.id, src: c.src, name: c.name, dur: c.dur, in: c.in, out: c.out, speed: c.speed, start, volume: c.volume ?? 1, fadeIn: 0, fadeOut: 0, ...(c.kf?.volume ? { kf: { volume: c.kf.volume } } : {}) };
+  const a = { id: q.nextId, track: t.id, src: c.src, name: c.name, dur: c.dur, in: c.in, out: c.out, speed: c.speed, start, volume: c.volume ?? 1, fadeIn: 0, fadeOut: 0, ...(c.kf?.volume ? { kf: { volume: c.kf.volume } } : {}), ...(c.sound ? { sound: c.sound } : {}) };
   const off = (x) => (x.id === id ? { ...x, audioOff: true } : x);
   return { ...q, nextId: q.nextId + 1, [items]: q[items].map(off), audio: [...q.audio, a] };
 }

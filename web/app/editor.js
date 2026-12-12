@@ -11,6 +11,7 @@ import * as TX from '../core/text.js';
 import * as TR from '../core/transitions.js';
 import * as FX from '../core/effects.js';
 import * as STK from '../core/stickers.js';
+import * as SND from '../core/audiofx.js';
 import { thumbTimes, peaks, peakSlice, waveHeight, shuttle, keyAction, removeSelection, toggleSelect } from '../core/strip.js';
 import { enhanceAll, enhanceSelect, syncSelect } from './picker.js';
 
@@ -604,6 +605,7 @@ export function createEditor(root, { app, t, toast }) {
         active.add(m.el);
         m.el.playbackRate = Math.min(16, f.a.speed * rate);
         m.el.volume = f.a.audioOff ? 0 : Math.min(1, KF.propAt('video', f.a, 'volume', localNow('video', f.a, p)) * mainGain);
+        liveSound(m.el, f.a);
         if (Math.abs(m.el.currentTime - f.aT) > 0.3) m.el.currentTime = f.aT;
         if (m.el.paused) m.el.play().catch(() => {});
       }
@@ -615,6 +617,7 @@ export function createEditor(root, { app, t, toast }) {
         active.add(m.el);
         m.el.playbackRate = Math.min(16, o.speed * rate);
         m.el.volume = o.audioOff ? 0 : Math.min(1, KF.propAt('overlay', o, 'volume', time - o.start) * K.trackGain(p, 'overlay', o.id));
+        liveSound(m.el, o);
         if (Math.abs(m.el.currentTime - srcT) > 0.3) m.el.currentTime = srcT;
         if (m.el.paused) m.el.play().catch(() => {});
       }
@@ -630,11 +633,61 @@ export function createEditor(root, { app, t, toast }) {
         el.playbackRate = Math.min(16, rate * sp);
         el.preservesPitch = true;
         el.volume = Math.min(1, g);
+        liveSound(el, a);
         if (Math.abs(el.currentTime - (a.in + local * sp)) > 0.3) el.currentTime = a.in + local * sp;
         if (el.paused) el.play().catch(() => {});
       }
     }
     for (const el of [...[...media.values()].map((m) => m.el), ...audioEls.values()]) if (el.pause && !active.has(el) && !el.paused) el.pause();
+  }
+
+  // Этап 8. Звук в просмотре: эквалайзер, «Эхо» и «Телефон» - узлы WebAudio тех же формул, что фильтры ffmpeg
+  // (core/audiofx.js). Граф создаётся элементу, только когда у предмета есть такой звук; потом элемент всегда идёт
+  // через граф (так устроен WebAudio), а узлы без дела просто не подключены.
+  let actx = null;
+  const graphs = new Map();
+  function liveSound(el, item) {
+    const s = SND.soundOf(item);
+    const live = s.bass || s.mid || s.treble || SND.LIVE_VOICES.includes(s.voice);
+    let gr = graphs.get(el);
+    if (!gr && !live) return null;
+    if (!gr) {
+      try {
+        actx = actx || new AudioContext();
+        const src = actx.createMediaElementSource(el);
+        const mk = (type, f, q) => { const n = actx.createBiquadFilter(); n.type = type; n.frequency.value = f; if (q) n.Q.value = q; return n; };
+        gr = { src, key: '', eq: Object.fromEntries(Object.entries(SND.EQ).map(([k, d]) => [k, mk(d.type, d.f, d.q)])),
+          // у верхних и нижних срезов WebAudio добротность в децибелах: 0,7071 линейно (как highpass/lowpass ffmpeg) = -3,01 дБ
+          hp: mk('highpass', SND.PHONE.low, 20 * Math.log10(Math.SQRT1_2)), lp: mk('lowpass', SND.PHONE.high, 20 * Math.log10(Math.SQRT1_2)),
+          dry: actx.createGain(), wet: actx.createGain(), delay: actx.createDelay(1) };
+        gr.delay.delayTime.value = SND.ECHO.delay;
+        graphs.set(el, gr);
+      } catch { return null; }
+    }
+    if (actx.state === 'suspended') actx.resume().catch(() => {});
+    const key = JSON.stringify(s);
+    if (gr.key === key) return gr;
+    gr.key = key;
+    // переподключить: исходник -> полки и пик (что включены) -> «Телефон» -> сухой + задержка (эхо) -> выход
+    for (const n of [gr.src, ...Object.values(gr.eq), gr.hp, gr.lp, gr.dry, gr.wet, gr.delay]) n.disconnect();
+    let at = gr.src;
+    const chain = [];
+    for (const k of Object.keys(SND.EQ)) if (s[k]) { gr.eq[k].gain.value = s[k]; chain.push(gr.eq[k]); }
+    if (s.voice === 'telephone') chain.push(gr.hp, gr.lp);
+    for (const n of chain) { at.connect(n); at = n; }
+    const echo = s.voice === 'echo';
+    gr.dry.gain.value = echo ? SND.ECHO.inGain * SND.ECHO.outGain : 1;
+    at.connect(gr.dry); gr.dry.connect(actx.destination);
+    if (echo) { gr.wet.gain.value = SND.ECHO.decay * SND.ECHO.outGain; at.connect(gr.delay); gr.delay.connect(gr.wet); gr.wet.connect(actx.destination); }
+    gr.chain = chain;
+    gr.echo = echo;
+    return gr;
+  }
+  // элемент звука предмета (для законов и свойств)
+  function soundEl(items, it) {
+    if (items === 'audio') return media.get(it.src) ? audioEl(it.src) : null;
+    const m = media.get(it.src);
+    return m && m.kind === 'video' ? m.el : null;
   }
 
   function tick(now) {
@@ -786,6 +839,8 @@ export function createEditor(root, { app, t, toast }) {
         waveJobs.push([cv, a.src, a.in, a.out, a.volume]);
       }
       keyMarks(b, 'audio', a, a.start);
+      // метки ритма - тонкие черты на клипе музыки
+      for (const x of SND.beatMarks(a)) { const d = document.createElement('span'); d.className = 'beat'; d.style.left = `${(x - a.start) * pxPerSec()}px`; b.append(d); }
     }
     for (const x of p.text) block(laneOf[x.track], { id: x.id, track: 'text', start: x.start, len: x.end - x.start, label: x.text || '…' });
     const ruler = $('#edRuler');
@@ -1010,6 +1065,7 @@ export function createEditor(root, { app, t, toast }) {
       fxFields(box, 'video', it, p);
       colorFields(box, 'video', it);
       effectFields(box, it);
+      if (it.kind === 'video') soundFields(box, 'video', it);
     } else if (sel.track === 'overlay') {
       box.append(field('ed.start', numIn(it.start, 0.1, (v) => apply(K.updateOverlay(p, id, { start: v })))));
       if (it.kind === 'image') box.append(field('ed.len', numIn(it.out - it.in, 0.1, (v) => apply(K.updateOverlay(p, id, { out: it.in + v })), { min: T.MIN_LEN })));
@@ -1026,6 +1082,7 @@ export function createEditor(root, { app, t, toast }) {
       if (stk && stk.color) box.append(field('ed.stickerColor', swatches(stk.color, (c) => recolorSticker(it, c), 'sticker')));
       fxFields(box, 'overlay', it, p);
       colorFields(box, 'overlay', it);
+      if (it.kind === 'video') soundFields(box, 'overlay', it);
     } else if (sel.track === 'audio') {
       box.append(field('ed.start', numIn(it.start, 0.1, (v) => apply(T.updateAudio(p, id, { start: v })))));
       box.append(field('ed.in', numIn(it.in, 0.1, (v) => apply(T.updateAudio(p, id, { in: v, out: it.out })), { max: it.dur })));
@@ -1034,6 +1091,7 @@ export function createEditor(root, { app, t, toast }) {
       box.append(field('ed.fadeIn', numIn(it.fadeIn, 0.1, (v) => apply(T.updateAudio(p, id, { fadeIn: v })))));
       box.append(field('ed.fadeOut', numIn(it.fadeOut, 0.1, (v) => apply(T.updateAudio(p, id, { fadeOut: v })))));
       box.append(field('ed.speed', selIn(String(it.speed || 1), SPEED_OPTS, (v) => apply(T.updateAudio(p, id, { speed: +v })))));
+      soundFields(box, 'audio', it);
     } else {
       const ta = document.createElement('textarea');
       ta.rows = 2; ta.value = it.text; ta.id = 'edTextInput';
@@ -1190,6 +1248,63 @@ export function createEditor(root, { app, t, toast }) {
       box.append(nm, slider('ed.lutK', it.lut.k, 0, 100, (v, live) => go(COL.setLut(p0, items, id, it.lut.id, v), live), 'lutK'));
     }
     if (it.color || it.filter || it.lut) { const rs = actBtn('ed.colorReset', () => apply(COL.resetColor(P(), items, id))); rs.id = 'edColorReset'; box.append(rs); }
+  }
+
+  // Этап 8. Звук предмета: эквалайзер, голос, шумоподавление, выравнивание; у музыки ещё метки ритма
+  function soundFields(box, items, it) {
+    const p0 = P();
+    const go = liveGo(p0);
+    const s = SND.soundOf(it);
+    const head = document.createElement('h4');
+    head.className = 'ed-sub'; head.textContent = t('ed.sound');
+    box.append(head);
+    for (const k of Object.keys(SND.EQ)) {
+      const sl = slider(`ed.eq.${k}`, s[k] || 0, -SND.EQ_MAX, SND.EQ_MAX, (v, live) => go(SND.setSound(p0, items, it.id, { [k]: v }), live));
+      sl.dataset.eq = k;
+      box.append(sl);
+    }
+    const voice = selIn(s.voice || '', [['', 'ed.voice.none'], ...SND.VOICES.map((v) => [v, `ed.voice.${v}`])], (v) => apply(SND.setSound(P(), items, it.id, { voice: v || null })));
+    voice.id = 'edVoice';
+    box.append(field('ed.voice', voice));
+    const dn = slider('ed.denoise', s.denoise || 0, 0, 100, (v, live) => go(SND.setSound(p0, items, it.id, { denoise: v }), live));
+    dn.dataset.eq = 'denoise';
+    box.append(dn);
+    const row = document.createElement('div');
+    row.className = 'ed-acts';
+    const nb = actBtn('ed.norm', () => apply(SND.setSound(P(), items, it.id, { norm: !s.norm })));
+    nb.id = 'edNorm'; nb.setAttribute('aria-pressed', String(Boolean(s.norm)));
+    row.append(nb);
+    box.append(row);
+    // честно: чего просмотр не играет
+    const off = [];
+    if (s.voice && !SND.LIVE_VOICES.includes(s.voice)) off.push(t(`ed.voice.${s.voice}`));
+    if (s.denoise) off.push(t('ed.denoise'));
+    if (s.norm) off.push(t('ed.norm'));
+    if (off.length) { const n = document.createElement('p'); n.className = 'dim ed-note'; n.id = 'edSoundNote'; n.textContent = t('ed.soundExportOnly', { list: off.join(', ') }); box.append(n); }
+    if (items === 'audio') {
+      const r2 = document.createElement('div');
+      r2.className = 'ed-acts';
+      const bb = actBtn('ed.beats', () => findBeats(it));
+      bb.id = 'edBeats';
+      r2.append(bb);
+      if (it.beats) { const cl = actBtn('ed.beatsClear', () => apply(SND.setBeats(P(), it.id, null))); cl.id = 'edBeatsClear'; r2.append(cl); }
+      box.append(r2);
+      if (it.beats) { const n = document.createElement('p'); n.className = 'dim'; n.id = 'edBpm'; n.textContent = t('ed.bpm', { n: it.beats.length, bpm: beatBpm(it.beats) }); box.append(n); }
+    }
+  }
+  const beatBpm = (b) => (b.length > 1 ? Math.round((60 * (b.length - 1)) / (b[b.length - 1] - b[0])) : 0);
+  async function findBeats(it) {
+    const m = media.get(it.src);
+    if (!m) return;
+    try {
+      const ctx = new OfflineAudioContext(1, 1, 44100);
+      const buf = await ctx.decodeAudioData(await m.file.arrayBuffer());
+      const n = buf.length, mono = new Float32Array(n);
+      for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels; }
+      const { beats } = SND.detectBeats(mono, buf.sampleRate);
+      if (!beats.length) { toast(t('ed.noBeats')); return; }
+      apply(SND.setBeats(P(), it.id, beats));
+    } catch { toast(t('ed.noBeats')); }
   }
 
   // Этап 7б. Эффекты клипа главной дорожки: ползунок силы у каждого (0 - выключен), «Убрать эффекты»
@@ -1632,6 +1747,17 @@ export function createEditor(root, { app, t, toast }) {
     wave: (src) => { const w = waves.get(src); return w && w !== 'wait' ? Math.max(...w.pk) : w === null ? 0 : -1; },
     get media() { return [...media.keys()]; },
     audioLevel: (src) => (audioEls.get(src) ? audioEls.get(src).volume : null),
+    // звук просмотра предмета: узлы WebAudio по порядку и их общий отклик (дБ) на частотах hz
+    soundPreview: (items, id, hz = []) => {
+      const it = P()[items].find((x) => x.id === id);
+      const el = it && soundEl(items, it);
+      const gr = el && liveSound(el, it);
+      if (!gr) return null;
+      const f = new Float32Array(hz), mag = new Float32Array(hz.length), ph = new Float32Array(hz.length);
+      const db = hz.map(() => 0);
+      for (const n of gr.chain) { n.getFrequencyResponse(f, mag, ph); for (let i = 0; i < hz.length; i++) db[i] += 20 * Math.log10(mag[i]); }
+      return { nodes: gr.chain.map((n) => ({ type: n.type, f: n.frequency.value, q: n.Q.value, g: n.gain.value })), db, echo: gr.echo ? { dry: gr.dry.gain.value, wet: gr.wet.gain.value, delay: gr.delay.delayTime.value } : null };
+    },
     exportPlanNow: () => exportPlan(P(), { video: P().video.map((c, i) => `ed${i}`), overlay: P().overlay.map((o, i) => `ov${i}`), audio: P().audio.map((a, i) => `mu${i}`), text: P().text.map((x, i) => `tx${i}.png`) }),
     doExport,
   };

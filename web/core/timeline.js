@@ -12,6 +12,7 @@ import { curveFactor, srcAt, cleanFx, DEFAULT_FX, fx } from './clipfx.js';
 import { cleanKf, propsOf } from './keys.js';
 import { cleanLuts, cleanClipColor } from './color.js';
 import { cleanEffects } from './effects.js';
+import { cleanSound, cleanBeats } from './audiofx.js';
 import { FONTS as TEXT_FONTS, cleanStyle, TEXT_STYLE, TEMPLATES } from './text.js';
 import { TRANSITIONS as TR_LIST, normalize as normTrans } from './transitions.js';
 
@@ -364,11 +365,13 @@ export function loadProject(json) {
     p = { ...p, video: p.video.map((v) => (v.id === id ? { ...v, ...cleanClipColor(c, luts) } : v)) };
     const fx7 = cleanEffects(c.effects);
     if (Object.keys(fx7).length) p = { ...p, video: p.video.map((v) => (v.id === id ? { ...v, effects: fx7 } : v)) };
+    const snd = cleanSound(c.sound);
+    if (Object.keys(snd).length) p = { ...p, video: p.video.map((v) => (v.id === id ? { ...v, sound: snd } : v)) };
   }
   for (const a of d.audio) {
     p = addAudio(p, { src: null, name: String(a.name || ''), dur: a.dur, start: a.start, track: tr(a, 'audio') });
     p = updateAudio(p, p.audio[p.audio.length - 1].id, a);
-    p = { ...p, audio: p.audio.map((v, i) => (i === p.audio.length - 1 ? withKf(v, cleanKf(a.kf, ['volume'])) : v)) };
+    p = { ...p, audio: p.audio.map((v, i) => (i === p.audio.length - 1 ? withSound(withKf(v, cleanKf(a.kf, ['volume'])), a) : v)) };
   }
   for (const x of d.text) {
     p = addText(p, { ...x, track: tr(x, 'text') });
@@ -402,7 +405,12 @@ function loadOverlay(p, o, tid) {
     x: clamp(num(o.x, 0.5), 0, 1), y: clamp(num(o.y, 0.5), 0, 1), scale: clamp(num(o.scale, 0.5), 0.05, 4), opacity: clamp(num(o.opacity, 1), 0, 1),
     hasAudio: !image && Boolean(o.hasAudio), ...(o.audioOff ? { audioOff: true } : {}), ...fxOf(o, true), ...cleanClipColor(o, q.luts || {}),
   };
-  return { ...q, nextId: q.nextId + 1, overlay: [...q.overlay, withKf(item, cleanKf(o.kf, propsOf('overlay', item)))] };
+  return { ...q, nextId: q.nextId + 1, overlay: [...q.overlay, withSound(withKf(item, cleanKf(o.kf, propsOf('overlay', item))), { sound: o.sound })] };
+}
+// Звук (этап 8) и метки ритма из файла; пустые - полей нет
+function withSound(x, src) {
+  const s = cleanSound(src.sound), b = cleanBeats(src.beats);
+  return { ...x, ...(Object.keys(s).length ? { sound: s } : {}), ...(b && b.length ? { beats: b } : {}) };
 }
 // Ключевые кадры из файла (core/keys.js cleanKf); пустые - поля kf нет
 const withKf = (x, kf) => (kf ? { ...x, kf } : x);

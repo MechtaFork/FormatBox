@@ -58,6 +58,9 @@ test('отражение ↔: кадр в просмотре зеркальны�
   await load(page);
   const px = (fx, fy) => E(page, ([a, c]) => { const cv = document.querySelector('#edCanvas'); return [...cv.getContext('2d').getImageData(Math.round(a * cv.width), Math.round(c * cv.height), 1, 1).data].slice(0, 3); }, [fx, fy]);
   const pts = [[0.3, 0.5], [0.4, 0.3], [0.35, 0.8]];
+  // «до» и «после» - один и тот же кадр 1 с (в clip.mp4 полоса движется: кадр 0 и кадр 1 с различаются - 12.12 плавало)
+  await E(page, () => { window.formatboxApp.editor.time = 1; });
+  await page.waitForTimeout(400);
   // кадр уже нарисован (не чёрный экран до загрузки)
   await expect.poll(async () => (await px(0.5, 0.5)).reduce((x, y) => x + y, 0), { timeout: 10000 }).toBeGreaterThan(60);
   const before = [];

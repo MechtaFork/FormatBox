@@ -6,6 +6,7 @@ import { isMoving, isKeyed, propCurve, propAt, pwlExpr, opacityCmds } from './ke
 import { colorFilters, lutName } from './color.js';
 import { isAnimated, animSpans, needsScale, needsSlide, animExpr, textCenter } from './text.js';
 import { effectSegs } from './effects.js';
+import { soundFilters, normFilter } from './audiofx.js';
 
 // Этап 4 (ключевые кадры): кадр предмета с движением - слой во весь кадр. Исходник вписывается в кадр, кладётся на
 // прозрачное поле на 2 px шире с каждой стороны (край не тянется), perspective с eval=frame переносит углы поля туда,
@@ -60,10 +61,13 @@ function audioChain(graph, c, i, gain, tag, vol = null) {
   const segs = speedSegments(c);
   const rev = fx(c).reverse ? ',areverse' : '';
   const piece = (g) => [`atrim=start=${r3(g.from)}:end=${r3(g.to)}`, 'asetpts=PTS-STARTPTS', ...atempoChain(g.speed)].join(',');
-  if (segs.length === 1) { graph.push(`[${i}:a]${piece(segs[0])}${rev},${volFilter(gain, vol)},${AFMT}[${tag}]`); return; }
+  // этап 8: звук предмета (шумоподавление, эквалайзер, голос) - до громкости, выравнивание - после
+  const sf = soundFilters(c), nf = normFilter(c);
+  const tail = `${sf ? `,${sf}` : ''},${volFilter(gain, vol)}${nf ? `,${nf}` : ''},${AFMT}`;
+  if (segs.length === 1) { graph.push(`[${i}:a]${piece(segs[0])}${rev}${tail}[${tag}]`); return; }
   graph.push(`[${i}:a]asplit=${segs.length}${segs.map((_, j) => `[${tag}s${j}]`).join('')}`);
   segs.forEach((g, j) => graph.push(`[${tag}s${j}]${piece(g)}[${tag}c${j}]`));
-  graph.push(`${segs.map((_, j) => `[${tag}c${j}]`).join('')}concat=n=${segs.length}:v=0:a=1${rev},${volFilter(gain, vol)},${AFMT}[${tag}]`);
+  graph.push(`${segs.map((_, j) => `[${tag}c${j}]`).join('')}concat=n=${segs.length}:v=0:a=1${rev}${tail}[${tag}]`);
 }
 const BLEND_FF = { multiply: ['multiply', 'white'], darken: ['darken', 'white'], screen: ['screen', 'black'], lighten: ['lighten', 'black'], add: ['addition', 'black'], overlay: ['overlay', 'gray'] };
 
@@ -215,7 +219,8 @@ export function exportPlan(p, files, { fps = 30, crf = 23, output = 'out.mp4' } 
     const len = (m.out - m.in) / sp;
     const ms = Math.round(m.start * 1000);
     const ve = volExpr('audio', m, len);
-    const chain = [`atrim=start=${r3(m.in)}:end=${r3(m.out)}`, 'asetpts=PTS-STARTPTS', ...atempoChain(sp), volFilter(ve ? tp.volume : m.volume * tp.volume, ve)];
+    const sf = soundFilters(m), nf = normFilter(m);
+    const chain = [`atrim=start=${r3(m.in)}:end=${r3(m.out)}`, 'asetpts=PTS-STARTPTS', ...atempoChain(sp), ...(sf ? [sf] : []), volFilter(ve ? tp.volume : m.volume * tp.volume, ve), ...(nf ? [nf] : [])];
     if (m.fadeIn > 0) chain.push(`afade=t=in:st=0:d=${r3(m.fadeIn)}`);
     if (m.fadeOut > 0) chain.push(`afade=t=out:st=${r3(len - m.fadeOut)}:d=${r3(m.fadeOut)}`);
     if (ms > 0) chain.push(`adelay=${ms}|${ms}`);

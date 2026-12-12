@@ -369,7 +369,9 @@ body { gap: 14px; padding: 14px; }
 .ed-transport { display: flex; align-items: center; gap: 14px; }
 .ed-transport input[type="range"] { flex: 1; }
 .ed-time { font-variant-numeric: tabular-nums; min-width: 110px; }
-.ed-insp { display: flex; flex-direction: column; gap: 12px; overflow: auto; max-height: 62vh; }
+/* высота свойств - как у колонки просмотра (height 0 + min-height 100%): выбор предмета с длинными свойствами не
+   сдвигает шкалу вниз (12.12: звук музыки вырос - дорожки прыгали под мышью) */
+.ed-insp { display: flex; flex-direction: column; gap: 12px; overflow: auto; height: 0; min-height: 100%; }
 .ed-insp h3 { margin: 0; font-size: 16px; }
 .ed-name { margin: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ed-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -408,7 +410,7 @@ body { gap: 14px; padding: 14px; }
 @media (max-width: 900px) {
   .home-main, .ed-top { grid-template-columns: 1fr; }
   .modes { grid-template-columns: 1fr; }
-  .ed-insp { max-height: none; }
+  .ed-insp { height: auto; min-height: 0; max-height: none; }
 }
 @media (max-width: 760px) {
   body { padding: 8px; gap: 10px; }
@@ -607,3 +609,6 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .ed-bar > button:not(.icon), .ed-proj button { padding-left: 9px; padding-right: 9px; }
 .ed-stickers .ed-stk-lab { margin: 0 0 6px; font-size: 12.5px; }
 .ed-stickers .swatches { flex-wrap: nowrap; justify-content: flex-start; }
+/* этап 8: метки ритма на клипе музыки; заметка «слышно в готовом видео» */
+.ed-clip .beat { position: absolute; top: 4px; bottom: 4px; width: 1.5px; margin-left: -0.75px; background: rgba(255, 214, 10, 0.85); pointer-events: none; z-index: 2; }
+.ed-note { font-size: 12px; margin: 4px 0 0; }

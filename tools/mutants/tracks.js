@@ -40,7 +40,7 @@ export default [
   { name: 'plan: hidden text drawn', file: P, from: '    if (trackProps(p, x.track).hidden) return;\n', to: '', test: T },
   { name: 'plan: main hidden still shows', file: P, from: "    if (main.hidden) { graph.push(`[${v}]drawbox=c=black:t=fill[vhid]`); v = 'vhid'; }\n", to: '', test: T },
   { name: 'plan: overlays in input order', file: P, from: '.sort((x, y) => order.indexOf(x.o.track) - order.indexOf(y.o.track));', to: ';', test: T },
-  { name: 'plan: audio speed lost', file: P, from: "'asetpts=PTS-STARTPTS', ...atempoChain(sp), volFilter(", to: "'asetpts=PTS-STARTPTS', volFilter(", test: T },
+  { name: 'plan: audio speed lost', file: P, from: "'asetpts=PTS-STARTPTS', ...atempoChain(sp), ...(sf ? [sf] : []), volFilter(", to: "'asetpts=PTS-STARTPTS', ...(sf ? [sf] : []), volFilter(", test: T },
 ];
 
 const E = 'web/app/editor.js';
