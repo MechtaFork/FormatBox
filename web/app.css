@@ -744,3 +744,10 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .ph-ai-job progress { -webkit-appearance: none; appearance: none; border: 0; border-radius: 4px; overflow: hidden; background: var(--glass-bg-strong); }
 .ph-ai-job progress::-webkit-progress-bar { background: var(--glass-bg-strong); border-radius: 4px; }
 .ph-ai-job progress::-webkit-progress-value { background: linear-gradient(90deg, var(--accent), var(--accent-2)); border-radius: 4px; }
+/* телефон: кнопки строки файла - отдельным рядом снизу, крестик - в правом верхнем углу; имя и сведения на всю ширину
+   (в столбик рядом с кнопками «77 Б · note.pdf · 5,74 КБ вместо 77 Б» ломалось в 3-4 строки) */
+@media (max-width: 760px) {
+  .job { grid-template-columns: 40px minmax(0, 1fr) 34px; position: relative; }
+  .job .acts { grid-column: 1 / -1; grid-row: 3; flex-direction: row; align-items: center; flex-wrap: wrap; }
+  .job .acts .job-remove { position: absolute; top: 14px; right: 14px; }
+}

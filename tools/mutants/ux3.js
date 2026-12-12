@@ -17,4 +17,5 @@ export const windowMutants = [
   { name: 'ux3 win: dark theme light scheme', file: 'web/app.css', from: ':root { color-scheme: dark; }', to: '', app, grep: 'полосы прокрутки в цвет темы night' },
   { name: 'ux3 win: raw error in queue', file: 'web/app/main.js', from: "  if (job.state === 'failed') parts.push(errorText(t, job.error));", to: "  if (job.state === 'failed') parts.push(job.error);", app, grep: 'ошибка в очереди' },
   { name: 'ux3 win: raw error no tooltip', file: 'web/app/main.js', from: "    size.title = job.state === 'failed' ? String(job.error || '') : '';", to: '', app, grep: 'ошибка в очереди' },
+  { name: 'ux3 win: phone job column', file: 'web/app.css', from: '  .job .acts { grid-column: 1 / -1; grid-row: 3; flex-direction: row; align-items: center; flex-wrap: wrap; }', to: '', app, grep: 'телефон 380: в строке' },
 ];

@@ -110,3 +110,22 @@ test('ошибка в очереди - словами на языке окна, 
   expect(await meta.textContent()).not.toMatch(/[A-Za-z]{4,}/);
   expect((await meta.getAttribute('title')).length).toBeGreaterThan(3);
 });
+
+test('телефон 380: в строке готового файла сведения не ломаются в столбик (не больше 3 строк), крестик в углу, кнопки рядом снизу', async ({ page }) => {
+  await page.setViewportSize({ width: 380, height: 900 });
+  await openApp(page);
+  await addFiles(page, 'note.md', 'tone.wav');
+  await page.click('#startAll');
+  await page.waitForFunction(() => window.formatboxApp.jobs.every((j) => j.state === 'done'), null, { timeout: 60000 });
+  const r = await E(page, () => [...document.querySelectorAll('#queue .job')].map((j) => {
+    const R = (s) => j.querySelector(s).getBoundingClientRect();
+    const meta = j.querySelector('.meta'); const lh = parseFloat(getComputedStyle(meta).lineHeight) || 18;
+    return { card: j.getBoundingClientRect().toJSON(), metaH: R('.meta').height, lh, x: R('.job-remove').toJSON(), conv: R('.j-conv').toJSON(), save: R('.acts a.save, .acts .primary').toJSON() };
+  }));
+  for (const j of r) {
+    expect(j.metaH, 'сведения в столбик').toBeLessThanOrEqual(j.lh * 3.3);
+    expect(j.card.right - j.x.right).toBeLessThanOrEqual(24);
+    expect(j.x.top - j.card.top).toBeLessThanOrEqual(24);
+    expect(j.save.top).toBeGreaterThanOrEqual(j.conv.bottom - 1);      // кнопки - рядом под форматом
+  }
+});
