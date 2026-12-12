@@ -8,12 +8,13 @@ export const MIN_THUMB = 28;   // ползунок не уже 28 px: его в�
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /**
- * Ползунок по прокрутке: { left, width } в px полосы шириной bar. Всё видно (scrollWidth <= clientWidth) -
+ * Ползунок по прокрутке: { left, width } в px полосы шириной bar. Всё видно (scrollWidth <= clientWidth + 1) -
  * ползунок во всю полосу, full = true. Ползунок не выходит за полосу и не уже MIN_THUMB (если полоса шире).
  */
 export function thumbOf({ scrollLeft, scrollWidth, clientWidth, bar }) {
   const b = Math.max(0, bar);
-  if (!(scrollWidth > clientWidth) || b <= 0) return { left: 0, width: b, full: true };
+  // лишний пиксель от округления ширины - ещё «всё видно»
+  if (!(scrollWidth - clientWidth > 1) || b <= 0) return { left: 0, width: b, full: true };
   const width = clamp((clientWidth / scrollWidth) * b, Math.min(MIN_THUMB, b), b);
   const room = b - width, maxScroll = scrollWidth - clientWidth;
   const left = room * clamp(scrollLeft / maxScroll, 0, 1);

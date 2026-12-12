@@ -103,7 +103,7 @@ test('ПК: 20 прогонов без роста памяти окна', async 
   await app.close();
 });
 
-for (const theme of ['glass', 'light']) {
+for (const theme of ['brand-dark', 'cotton']) {
   test(`ПК: узкое окно (${theme}) без горизонтальной прокрутки`, async () => {
     const { app, page } = await launch();
     await page.evaluate((th) => { localStorage.setItem('fb.theme', th); }, theme);

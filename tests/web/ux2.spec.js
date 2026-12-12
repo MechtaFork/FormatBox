@@ -27,7 +27,7 @@ test('пустой конвертер: 6 видов файлов с формат
   expect(errors).toEqual([]);
 });
 
-for (const theme of ['glass', 'formal', 'light', 'night', 'warm']) {
+for (const theme of ['brand-dark', 'emerald-glass', 'sunset', 'ocean-glass', 'cotton', 'winter-night', 'oled', 'term-amber', 'mac84', 'retro95']) {
   test(`надписи форматов в карточках видов читаются: тема ${theme} (контраст не меньше 4,5)`, async ({ page }) => {
     await page.setViewportSize({ width: 1400, height: 900 });
     await openApp(page, { theme });

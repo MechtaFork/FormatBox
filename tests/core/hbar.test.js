@@ -19,7 +19,7 @@ test('ползунок внутри полосы, не уже MIN_THUMB; всё 
     const th = thumbOf({ ...d, scrollLeft: sl });
     assert.ok(th.left >= -EPS && th.left + th.width <= d.bar + EPS, JSON.stringify({ d, th }));
     assert.ok(th.width >= Math.min(MIN_THUMB, d.bar) - EPS);
-    if (d.scrollWidth <= d.clientWidth) assert.deepEqual(th, { left: 0, width: d.bar, full: true });
+    if (d.scrollWidth <= d.clientWidth + 1) assert.deepEqual(th, { left: 0, width: d.bar, full: true });
     else {
       assert.equal(th.full, false);
       // доля ползунка = видимая доля шкалы, пока не упёрлись в MIN_THUMB
@@ -33,7 +33,7 @@ test('ползунок у левого края при прокрутке 0 и �
   const r = rng(12);
   for (let i = 0; i < N; i++) {
     const d = dims(r);
-    if (d.scrollWidth <= d.clientWidth) continue;
+    if (d.scrollWidth <= d.clientWidth + 1) continue;
     const a = thumbOf({ ...d, scrollLeft: 0 }), b = thumbOf({ ...d, scrollLeft: d.scrollWidth - d.clientWidth });
     assert.ok(Math.abs(a.left) < EPS);
     assert.ok(Math.abs(b.left + b.width - d.bar) < EPS);
@@ -67,7 +67,7 @@ test('щелчок мимо ползунка: середина ползунка 
   const r = rng(15);
   for (let i = 0; i < N; i++) {
     const d = dims(r);
-    if (d.scrollWidth <= d.clientWidth) continue;
+    if (d.scrollWidth <= d.clientWidth + 1) continue;
     const x = r() * d.bar, sl = scrollForClick(x, d), th = thumbOf({ ...d, scrollLeft: sl });
     const mid = th.left + th.width / 2;
     const free = x - th.width / 2 >= 0 && x + th.width / 2 <= d.bar;

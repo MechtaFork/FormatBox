@@ -221,3 +221,14 @@ body > header, body > main { position: relative; z-index: 1; }
 .ed-hbar[data-full="1"] .ed-hthumb { background: color-mix(in srgb, var(--accent) 45%, var(--track)); }
 .ed-hbar[data-full="1"] .ed-hgrip { display: none; }
 @media (max-width: 760px) { .ed-hbar { height: 20px; } .ed-hh { width: 12px; } }
+
+/* ── читаемость во всех 10 темах (закон tests/web/themes10.spec.js «каждая видимая надпись») ── */
+/* недоступные кнопки и значки дорожек: 0,45 давало 2,5-2,99 к фону (порог для значков и недоступного - 3:1) */
+button:disabled { opacity: 0.62; }
+.ed-th .ed-tbtn { opacity: 0.8; }
+/* карточки видов в пустом конвертере: пояснение и «ещё N» - смесь текста с основой (полупрозрачный --text-dim давал 3,97),
+   форматы - ближе к цвету текста (смесь с цветом вида давала 3,45 у «Заката») */
+.kind-card small, .kind-card .fmt-more { color: color-mix(in srgb, var(--text) 92%, var(--app-base)); }
+.fmt-chip { color: color-mix(in srgb, var(--k) 14%, var(--text)); }
+/* подпись последней отметки шкалы вылезала за дорожки на 27 px - лишняя прокрутка, когда всё и так видно */
+.ed-inner .ed-ruler { overflow: hidden; }

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openApp, addFiles, setOpt, runSelected, selectJob } from './helpers.js';
 
-const THEMES = ['glass', 'formal', 'light', 'night', 'warm'];
+const THEMES = ['brand-dark', 'emerald-glass', 'sunset', 'ocean-glass', 'cotton', 'winter-night', 'oled', 'term-amber', 'mac84', 'retro95'];
 
 // Контраст по WCAG: текст на непрозрачной основе темы (стекло поверх неё почти не меняет яркость)
 async function contrasts(page) {
@@ -44,16 +44,16 @@ test('переключение темы и языка запоминается',
   await expect(page.locator('#addFiles')).toHaveText('Choose files');
   await page.selectOption('#langSel', 'ru');
   await expect(page.locator('#addFiles')).toHaveText('Выбрать файлы');
-  await page.selectOption('#themeSel', 'light');
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.selectOption('#themeSel', 'cotton');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'cotton');
   await page.reload();
   await page.waitForSelector('body[data-ready="1"]');
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'cotton');
   await expect(page.locator('#addFiles')).toHaveText('Выбрать файлы');
-  await expect(page.locator('#themeSel option')).toHaveCount(5);
+  await expect(page.locator('#themeSel option')).toHaveCount(10);
 });
 
-for (const theme of ['glass', 'light']) {
+for (const theme of ['brand-dark', 'cotton']) {
   test(`узкое окно 380 px (${theme}): нет горизонтальной прокрутки, настройки под своим файлом`, async ({ page }) => {
     await page.setViewportSize({ width: 380, height: 760 });
     await openApp(page, { theme });
@@ -151,7 +151,7 @@ async function overlaps(page) {
   });
 }
 
-for (const [w, theme] of [[1200, 'glass'], [800, 'light'], [380, 'warm']]) {
+for (const [w, theme] of [[1200, 'brand-dark'], [800, 'cotton'], [380, 'sunset']]) {
   test(`поля панели не налезают друг на друга (${w} px, ${theme})`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: 900 });
     await openApp(page, { theme, lang: 'en' });

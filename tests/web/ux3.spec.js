@@ -40,7 +40,7 @@ for (const lang of ['ru', 'en']) {
 for (const w of [1400, 900, 380]) {
   test(`очередь ${w} px: видимая панель, края ровно по зоне файлов`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: 900 });
-    await openApp(page, { theme: 'glass' });
+    await openApp(page, { theme: 'brand-dark' });
     await addFiles(page, 'photo.jpg', 'tone.wav');
     const r = await E(page, () => {
       const q = document.querySelector('#queueBox'); const d = document.querySelector('#drop');
@@ -88,7 +88,7 @@ test('«Кусок, секунды» у видео: «с» и «по» в оди
   for (const x of f) { expect(x.lb).toBeLessThanOrEqual(x.top + 0.5); expect(x.lr).toBeLessThanOrEqual(x.right + 0.5); }
 });
 
-for (const [theme, scheme] of [['glass', 'dark'], ['formal', 'dark'], ['night', 'dark'], ['warm', 'dark'], ['light', 'light']]) {
+for (const [theme, scheme] of [['brand-dark', 'dark'], ['emerald-glass', 'dark'], ['oled', 'dark'], ['sunset', 'dark'], ['cotton', 'light'], ['retro95', 'light'], ['mac84', 'light']]) {
   test(`полосы прокрутки в цвет темы ${theme}: схема ${scheme}, тонкие, свой цвет (не белые системные)`, async ({ page }) => {
     await openApp(page, { theme, query: 'view=photo' });
     const r = await E(page, () => { const cs = getComputedStyle(document.querySelector('#phInsp')); return { scheme: getComputedStyle(document.documentElement).colorScheme, w: cs.scrollbarWidth, c: cs.scrollbarColor }; });

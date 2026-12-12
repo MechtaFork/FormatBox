@@ -57,7 +57,7 @@ export async function tightSpots(page, sel) {
 }
 
 const SIZES = [{ width: 1920, height: 1080 }, { width: 360, height: 640 }];
-for (const theme of ['glass', 'light']) {
+for (const theme of ['brand-dark', 'cotton']) {
   for (const size of SIZES) {
     test(`окна с воздухом: «Текст в 3D» и справка - отступ >= ${PAD} px (${theme} ${size.width})`, async ({ page }) => {
       await page.setViewportSize(size);

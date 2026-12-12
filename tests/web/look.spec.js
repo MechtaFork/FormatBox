@@ -8,7 +8,7 @@ const WIDE = { width: 1920, height: 1080 };
 // 1. Фон без шва: при настоящей прокрутке длинной страницы в полосе у края нет скачка яркости
 test('фон без шва по всей высоте документа (360, прокрутка сверху донизу)', async ({ page }) => {
   await page.setViewportSize(PHONE);
-  await openApp(page, { theme: 'glass' });
+  await openApp(page, { theme: 'brand-dark' });
   await addFiles(page, 'clip.mp4', 'photo.jpg', 'tone.wav');
   await selectJob(page, 1);
   const H = await page.evaluate(() => document.documentElement.scrollHeight);
@@ -46,7 +46,7 @@ async function systemBits(page) {
   });
 }
 
-for (const theme of ['glass', 'light']) {
+for (const theme of ['brand-dark', 'cotton']) {
   test(`нет системных элементов: флажки, рамки групп, details, плеер, выбор цвета (${theme})`, async ({ page }) => {
     await page.setViewportSize(WIDE);
     await openApp(page, { theme });
@@ -178,7 +178,7 @@ test('360 главный экран: «в» и кнопка формата на 
 
 // 10. Светлая тема: поля светлее панели и с заметной рамкой
 test('светлая тема: поля ввода светлее панели, рамка видна', async ({ page }) => {
-  await openApp(page, { theme: 'light' });
+  await openApp(page, { theme: 'cotton' });
   await addFiles(page, 'photo.jpg');
   await selectJob(page, 0);
   const r = await page.evaluate(() => {

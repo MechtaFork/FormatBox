@@ -5,7 +5,7 @@
 import { test, expect } from '@playwright/test';
 import { openApp, addFiles, setOpt, selectJob, menuBackdrop, fixture } from './helpers.js';
 
-const THEMES = ['glass', 'formal', 'light', 'night', 'warm'];
+const THEMES = ['brand-dark', 'emerald-glass', 'sunset', 'ocean-glass', 'cotton', 'winter-night', 'oled', 'term-amber', 'mac84', 'retro95'];
 const MAX_SD = 0.07;      // разброс L* в рамке +40 px вокруг карточки меню
 const MIN_TITLE = 4.5;    // контраст заголовка к карточке под ним
 
@@ -49,9 +49,9 @@ test('«Добавить файлы» и перетаскивание на ст�
 
 test('тема и язык на стартовом экране - те же, что в верхней строке, и запоминаются', async ({ page }) => {
   await openApp(page, { menu: true });
-  await page.selectOption('#menuTheme', 'night');
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'night');
-  await expect(page.locator('#themeSel')).toHaveValue('night');
+  await page.selectOption('#menuTheme', 'oled');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'oled');
+  await expect(page.locator('#themeSel')).toHaveValue('oled');
   await page.click('#menu .seg button[data-lang="en"]');
   await expect(page.locator('#menuStart b')).toHaveText('Converter');
   await expect(page.locator('#menuHelp')).toHaveAttribute('aria-label', 'How to use');
@@ -59,14 +59,14 @@ test('тема и язык на стартовом экране - те же, ч�
   await expect(page.locator('#menu .seg button[data-lang="en"]')).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
   await page.waitForSelector('body[data-ready="1"]');
-  await expect(page.locator('#menuTheme')).toHaveValue('night');
+  await expect(page.locator('#menuTheme')).toHaveValue('oled');
   await expect(page.locator('#menuStart b')).toHaveText('Converter');
-  await expect(page.locator('#menuTheme option')).toHaveCount(5);
+  await expect(page.locator('#menuTheme option')).toHaveCount(10);
   // тема из верхней строки конвертера видна и на стартовом экране
   await page.click('#menuStart');
-  await page.selectOption('#themeSel', 'light');
+  await page.selectOption('#themeSel', 'cotton');
   await page.click('#brandBtn');
-  await expect(page.locator('#menuTheme')).toHaveValue('light');
+  await expect(page.locator('#menuTheme')).toHaveValue('cotton');
 });
 
 test('лента живая: без ?manual кадры идут сами, после «Начать» рисование останавливается', async ({ page }) => {
@@ -103,7 +103,7 @@ for (const [w, h] of [[1920, 1080], [1280, 800], [360, 640], [360, 560]]) {
   });
 }
 
-for (const theme of ['glass', 'light']) {
+for (const theme of ['brand-dark', 'cotton']) {
   for (const [w, h] of [[1920, 1080], [360, 640]]) {
     test(`меню читается над живым фоном: ${theme}, ${w}x${h}, 10 кадров ленты`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h });
@@ -124,7 +124,7 @@ for (const theme of ['glass', 'light']) {
 // закон должен видеть беду: лента вплотную к карточке (?menucalm=0) даёт пестроту в рамке - контроль измерения
 test('меню над живым фоном: лента вплотную - закон видит пестроту (контроль измерения)', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
-  await openApp(page, { menu: true, theme: 'light', query: 'manual=1&menucalm=0' });
+  await openApp(page, { menu: true, theme: 'cotton', query: 'manual=1&menucalm=0' });
   let worst = 0;
   for (let i = 0; i < 4; i++) {
     await page.evaluate(() => window.formatboxApp.menu.advance(0.9));
@@ -268,7 +268,7 @@ test('стрелки с воздухом: галочка списков >= 20 px
   for (const a of spin) expect(a).toBe('textfield');
 });
 
-for (const theme of ['glass', 'light']) {
+for (const theme of ['brand-dark', 'cotton']) {
   test(`телефон 360x640 (${theme}): стартовый экран целиком, справка во весь экран, конвертер без прокрутки вбок`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await openApp(page, { menu: true, theme, query: 'manual=1' });
@@ -306,7 +306,7 @@ for (const theme of ['glass', 'light']) {
 
 // Главная 18.11: у «Стекла» за меню цветные пятна, светлая была плоской серой. Фон за меню (вне карточки +40 px и выше
 // ленты) в обеих темах заметно цветной: разброс цвета ΔE (CIE76) от среднего > 4. Плоский серый даёт < 1.
-for (const theme of ['glass', 'light']) {
+for (const theme of ['brand-dark', 'cotton']) {
   test(`фон стартового экрана с характером: ${theme}, 1920x1080 - цветные пятна, не плоский`, async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await openApp(page, { menu: true, theme, query: 'manual=1' });
@@ -379,16 +379,16 @@ test('открытый список поверх всего: на стартов
   const covered = () => page.evaluate(() => {
     const pop = [...document.querySelectorAll('.pop')].find((p) => p.getClientRects().length);
     if (!pop) return ['список не открылся'];
-    return [...pop.querySelectorAll('.dd-item')].map((it) => {
+    return [...pop.querySelectorAll('.dd-item, .tcard')].map((it) => {
       const r = it.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       return pop.contains(hit) ? '' : `${it.textContent.trim()} под ${hit?.id || hit?.className || hit?.tagName}`;
     }).filter(Boolean);
   });
-  await page.locator('.dd:has(#menuTheme) .dd-btn').click();
+  await page.locator('#menuThemeBtn').click();
   expect(await covered(), 'стартовый экран').toEqual([]);
   await page.keyboard.press('Escape');
   await page.click('#menuStart');
-  await page.locator('.top .dd:has(#themeSel) .dd-btn').click();
+  await page.locator('#themeBtn').click();
   expect(await covered(), 'шапка окна').toEqual([]);
 });

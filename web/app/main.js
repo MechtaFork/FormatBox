@@ -20,7 +20,8 @@ const $ = (sel) => document.querySelector(sel);
 const AT = globalThis.AppTheme;
 const VIEWS = ['convert', 'editor', 'photo', 'tools'];
 // дыры в слое эффектов: снег, иней и развёртка не ложатся на просмотр видео, холст фото и дорожки
-const FX_HOLES = ['.ed-screen', '.ed-scroll', '#photoRoot canvas', '.tprev'];
+// и на панели: снег и иней - только на пустом столе окна, под надписями их нет (закон «каждая видимая надпись»)
+const FX_HOLES = ['.glass', '.surface', '.convert-home', '.tools-page', '.ed-screen', '.ed-scroll', '#photoRoot canvas', '.tprev', '.pop'];
 const params = new URLSearchParams(location.search);
 const store = {
   get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
