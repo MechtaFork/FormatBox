@@ -93,6 +93,16 @@ test('настоящий ffmpeg: вертикальная картинка в 16
       assert.ok(near(px(out, 1280, 100, 360), side), `${JSON.stringify(bg)}: бок ${px(out, 1280, 100, 360)}`);
       assert.ok(near(px(out, 1280, 640, 360), [0x20, 0xc0, 0x40]), `${JSON.stringify(bg)}: середина ${px(out, 1280, 640, 360)}`);
     }
+    // размытый фон - клип «покрывает» кадр (обрезка сверху и снизу), а не растянут: у картинки красная верхняя
+    // четверть - сбоку вверху кадра уже синее (при растяжке там был бы красный)
+    mk('v2.png', 'color=c=0x2040e0:s=360x640,drawbox=x=0:y=0:w=360:h=160:color=0xe02020:t=fill');
+    let p2 = T.addClip(T.newProject(), { src: 'v', name: 'v2.png', kind: 'image' });
+    p2 = T.trimClip(p2, p2.video[0].id, 0, 1);
+    const plan2 = exportPlan(CV.setBg(p2, { kind: 'blur', blur: 60 }), { video: ['v2.png'], overlay: [], audio: [], text: [] }, { output: 'out.mp4', crf: 4 });
+    assert.equal(spawnSync(ff.bin, plan2.args, { cwd: dir }).status, 0);
+    const o2 = read();
+    const top = px(o2, 1280, 100, 60);
+    assert.ok(top[2] > top[0] + 60, `сбоку вверху ${top} - не синий: фон растянут, а не покрывает кадр`);
     for (const [q, w, h] of [[T.setAspect(p, '4:5'), 1080, 1350], [T.setAspect(p, 'custom', [900, 500]), 900, 500]]) {
       run(q);
       const res = spawnSync(ff.bin, ['-hide_banner', '-i', path.join(dir, 'out.mp4')], { encoding: 'utf8' });

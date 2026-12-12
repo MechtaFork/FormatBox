@@ -625,3 +625,8 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+/* этап 11: недавние проекты в пустом редакторе */
+.ed-recent { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 10px; }
+.ed-recent:empty { display: none; }
+.ed-recent p { margin: 0 0 2px; font-size: 12.5px; }
+.ed-recent-item { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 6px 14px; font-size: 13px; color: #f4f4f8; background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.18); }

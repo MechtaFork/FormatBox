@@ -14,6 +14,7 @@ import * as STK from '../core/stickers.js';
 import * as SND from '../core/audiofx.js';
 import * as CV from '../core/canvas.js';
 import * as EO from '../core/exportopts.js';
+import * as RC from '../core/recent.js';
 import { thumbTimes, peaks, peakSlice, waveHeight, shuttle, keyAction, removeSelection, toggleSelect } from '../core/strip.js';
 import { enhanceAll, enhanceSelect, syncSelect } from './picker.js';
 
@@ -117,7 +118,7 @@ export function createEditor(root, { app, t, toast }) {
     <div class="ed-top">
       <div class="ed-stage surface">
         <div class="ed-screen"><canvas id="edCanvas" width="1280" height="720"></canvas>
-          <div class="ed-empty" id="edEmpty"><b data-t="ed.empty"></b><span class="dim" data-t="ed.emptyHint"></span></div></div>
+          <div class="ed-empty" id="edEmpty"><b data-t="ed.empty"></b><span class="dim" data-t="ed.emptyHint"></span><div class="ed-recent" id="edRecent"></div></div></div>
         <div class="ed-transport">
           <button type="button" id="edPlay" class="icon play" aria-label=""><svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 2.5v11l9.5-5.5z" fill="currentColor"/></svg></button>
           <span id="edTime" class="ed-time"></span>
@@ -163,6 +164,7 @@ export function createEditor(root, { app, t, toast }) {
     <input type="file" id="edMusic" accept="audio/*" multiple hidden>
     <input type="file" id="edOverlayFile" accept="video/*,image/*" multiple hidden>
     <input type="file" id="edBgFile" accept="image/*" hidden>
+    <input type="file" id="edRelinkFile" multiple hidden>
     <div class="ed-exportbox" id="edExportBox" role="dialog" hidden></div>
     <div class="ed-stickers" id="edStickers" role="dialog" hidden></div>
     <input type="file" id="edProj" accept=".fbproj,.json,application/json" hidden>
@@ -595,6 +597,8 @@ export function createEditor(root, { app, t, toast }) {
       if (isSel('text', x.id)) outline(captionBox(cx, x, W, H), 0);
     }
     $('#edEmpty').hidden = p.video.length + p.overlay.length + p.audio.length + p.text.length > 0;
+    if (!$('#edEmpty').hidden) renderRecent();
+    scheduleAutosave();
     const d = T.duration(p);
     $('#edTime').textContent = `${fmtT(time)} / ${fmtT(d)}`;
     $('#edSeek').value = d ? Math.round((time / d) * 1000) : 0;
@@ -1263,6 +1267,13 @@ export function createEditor(root, { app, t, toast }) {
   // Этап 9. Холст (ничего не выбрано): свой размер кадра и фон - чёрный, цвет, размытый клип, картинка
   function canvasFields(box) {
     const p = P();
+    // этап 11: у открытого проекта не хватает файлов - выбрать их (узнаются по имени)
+    const miss = T.missingSources(p);
+    if (miss.length) {
+      const n = document.createElement('p'); n.className = 'dim'; n.id = 'edMissing'; n.textContent = t('ed.missingList', { names: miss.join(', ') });
+      const b = actBtn('ed.relink', () => $('#edRelinkFile').click()); b.id = 'edRelink';
+      box.append(n, b);
+    }
     const head = document.createElement('h4');
     head.className = 'ed-sub'; head.textContent = t('ed.canvas');
     box.append(head);
@@ -1621,6 +1632,54 @@ export function createEditor(root, { app, t, toast }) {
     }
   }
 
+  // Этап 11. Автосохранение (через секунду тишины после правки) и недавние проекты; пустой редактор предлагает
+  // продолжить. Сохранение проекта в файл тоже кладёт его в недавние.
+  let projectId = RC.newProjectId();
+  let autosaveTimer = null, lastSaved = '';
+  const readLS = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
+  const writeLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+  function scheduleAutosave() {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(autosaveNow, RC.AUTOSAVE_DELAY);
+  }
+  function autosaveNow() {
+    const p = P();
+    if (!RC.hasContent(p)) return;
+    const json = T.saveProject(p);
+    if (json === lastSaved) return;
+    lastSaved = json;
+    const entry = { id: projectId, name: RC.projectTitle(p), savedAt: Date.now(), json };
+    writeLS('fb.autosave', entry);
+    writeLS('fb.recent', RC.addRecent(readLS('fb.recent', []), entry));
+    root.dataset.autosaved = String(entry.savedAt);
+  }
+  function renderRecent() {
+    const box = $('#edRecent');
+    const list = readLS('fb.recent', []).filter((e) => e && e.json);
+    box.textContent = '';
+    if (!list.length) return;
+    const h = document.createElement('p'); h.className = 'dim'; h.textContent = t('ed.recent');
+    box.append(h);
+    for (const e of list.slice(0, 5)) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'ed-recent-item'; b.dataset.id = e.id;
+      const when = new Date(e.savedAt);
+      b.textContent = `${e.name || t('ed.untitled')} · ${when.toLocaleDateString()} ${when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      b.addEventListener('click', (ev) => { ev.stopPropagation(); openRecent(e); });
+      box.append(b);
+    }
+  }
+  async function openRecent(e) {
+    try {
+      const p = await restoreStickers(T.loadProject(e.json));
+      projectId = e.id; lastSaved = e.json;
+      sels = []; time = 0;
+      apply(p);
+      const miss = T.missingSources(p);
+      if (miss.length) toast(t('ed.missing', { names: miss.join(', ') }), 6000);
+    } catch { toast(t('ed.badProject')); }
+  }
+
   // Этап 10б. Экспорт в ПК-версии: пути файлов (или байты, если пути нет - стикер), картинки подписей, настройки
   async function nativeExport(p, signal) {
     const src = async (m) => {
@@ -1794,6 +1853,7 @@ export function createEditor(root, { app, t, toast }) {
   $('#edAddMedia').addEventListener('click', () => $('#edFile').click());
   $('#edAddMusic').addEventListener('click', () => $('#edMusic').click());
   $('#edAddOverlay').addEventListener('click', () => $('#edOverlayFile').click());
+  $('#edRelinkFile').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
   $('#edBgFile').addEventListener('change', async (e) => {
     const f = e.target.files[0];
     e.target.value = '';
@@ -1855,7 +1915,7 @@ export function createEditor(root, { app, t, toast }) {
   $('#edRedo').addEventListener('click', () => { h = T.redo(h); pruneSel(); render(); });
   $('#edAspect').addEventListener('change', (e) => { apply(T.setAspect(P(), e.target.value)); if (e.target.value === 'custom') { sels = []; render(); } });
   enhanceSelect($('#edAspect'));
-  $('#edSave').addEventListener('click', () => { download('project.fbproj', new Blob([T.saveProject(P())], { type: 'application/json' })); toast(t('ed.saved')); });
+  $('#edSave').addEventListener('click', () => { download('project.fbproj', new Blob([T.saveProject(P())], { type: 'application/json' })); autosaveNow(); toast(t('ed.saved')); });
   $('#edOpen').addEventListener('click', () => $('#edProj').click());
   $('#edProj').addEventListener('change', async (e) => {
     const f = e.target.files[0];
@@ -1863,6 +1923,7 @@ export function createEditor(root, { app, t, toast }) {
     if (!f) return;
     try {
       const p = await restoreStickers(T.loadProject(await f.text()));
+      projectId = RC.newProjectId(); lastSaved = '';
       sels = []; time = 0;
       apply(p);
       const miss = T.missingSources(p);

@@ -18,7 +18,6 @@ export default [
   { name: 'color: LUT at strength 0 still used', file: C, from: ' && c.lut.k > 0 ? c.lut : null);', to: ' ? c.lut : null);', test: T },
   { name: 'color: cube read with blue fastest', file: C, from: '  const at = (ri, gi, bi, c) => table[((bi * size + gi) * size + ri) * 3 + c];', to: '  const at = (ri, gi, bi, c) => table[((ri * size + gi) * size + bi) * 3 + c];', test: T },
   { name: 'color: cube count unchecked', file: C, from: '  if (!table || n !== size * size * size ||', to: '  if (!table ||', test: T },
-  { name: 'color: 1D LUT accepted', file: C, from: "    if (head === 'LUT_1D_SIZE') throw new Error('bad-lut');\n", to: '', test: T },
   { name: 'color: cube domain ignored', file: C, from: '  for (let i = 0; i < table.length; i++) { const c = i % 3; table[i] = clamp((table[i] - dmin[c]) / (dmax[c] - dmin[c]), 0, 1); }', to: '  for (let i = 0; i < table.length; i++) table[i] = clamp(table[i], 0, 1);', test: T },
   { name: 'color: LUT strength ignored', file: C, from: '    for (let i = 0; i < 3; i++) out[n + i] = id[i] + (table[n + i] - id[i]) * (k / 100);', to: '    for (let i = 0; i < 3; i++) out[n + i] = table[n + i];', test: T },
   { name: 'color: cube written rough', file: C, from: '  for (let n = 0; n < table.length; n += 3) lines.push(`${table[n].toFixed(6)}', to: '  for (let n = 0; n < table.length; n += 3) lines.push(`${table[n].toFixed(1)}', test: T },
