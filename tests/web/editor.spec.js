@@ -220,8 +220,10 @@ test('«Разрезать» оживает после перемотки щел
   await page.setViewportSize({ width: 1600, height: 900 });
   await load(page, { music: false });
   await expect(page.locator('#edSplit')).toBeDisabled();
+  // масштаб дорожек устоялся (12.12 под нагрузкой щелчок уходил мимо клипа, пока дорожка ещё подстраивалась)
+  let k = 0;
+  await expect.poll(async () => { const k2 = await page.evaluate(() => window.formatboxApp.editor.pxPerSec()); const same = k2 === k; k = k2; return same; }, { intervals: [150] }).toBe(true);
   const ruler = await page.locator('#edRuler').boundingBox();
-  const k = await page.evaluate(() => window.formatboxApp.editor.pxPerSec());
   const lane = await page.locator('#laneVideo').boundingBox();
   await page.mouse.click(lane.x + 1.5 * k, ruler.y + ruler.height / 2);
   await expect(page.locator('#edSplit')).toBeEnabled();

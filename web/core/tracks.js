@@ -225,7 +225,7 @@ export function freezeAt(p, t, len = FREEZE_LEN) {
   return { ...p, nextId, video };
 }
 // цвет стоп-кадра - как у клипа (этап 5)
-const pickColor = (c) => ({ ...(c.color ? { color: c.color } : {}), ...(c.filter ? { filter: c.filter } : {}), ...(c.lut ? { lut: c.lut } : {}) });
+const pickColor = (c) => ({ ...(c.color ? { color: c.color } : {}), ...(c.filter ? { filter: c.filter } : {}), ...(c.lut ? { lut: c.lut } : {}), ...(c.effects ? { effects: c.effects } : {}) });
 const pickGeom = (c) => { const f = fx(c); return { rot: f.rot, flipH: f.flipH, flipV: f.flipV, crop: f.crop, x: f.x, y: f.y, scale: f.scale, angle: f.angle, opacity: f.opacity }; };
 
 export { clipLen };

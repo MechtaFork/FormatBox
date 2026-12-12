@@ -9,8 +9,10 @@ import * as KF from '../core/keys.js';
 import * as COL from '../core/color.js';
 import * as TX from '../core/text.js';
 import * as TR from '../core/transitions.js';
+import * as FX from '../core/effects.js';
+import * as STK from '../core/stickers.js';
 import { thumbTimes, peaks, peakSlice, waveHeight, shuttle, keyAction, removeSelection, toggleSelect } from '../core/strip.js';
-import { enhanceAll } from './picker.js';
+import { enhanceAll, enhanceSelect, syncSelect } from './picker.js';
 
 const SNAP_PX = 8;            // магнит: допуск в пикселях шкалы (в секундах - по масштабу)
 const THUMB_H = 46;           // высота миниатюры кадра на дорожке видео
@@ -124,6 +126,7 @@ export function createEditor(root, { app, t, toast }) {
       <button type="button" id="edAddOverlay">+ <span data-t="ed.addOverlay"></span></button>
       <button type="button" id="edAddMusic">+ <span data-t="ed.addMusic"></span></button>
       <button type="button" id="edAddText">+ <span data-t="ed.addText"></span></button>
+      <button type="button" id="edAddSticker" aria-haspopup="true" aria-expanded="false">+ <span data-t="ed.addSticker"></span></button>
       <span class="sep"></span>
       <button type="button" id="edSplit" class="icon" data-tt="ed.splitTip"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="4" cy="4" r="2"/><circle cx="4" cy="12" r="2"/><path d="M5.6 5.2 14 12M5.6 10.8 14 4"/></svg></button>
       <button type="button" id="edDelete" class="icon" data-tt="ed.deleteTip"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4M6.8 6.5v5M9.2 6.5v5"/></svg></button>
@@ -131,7 +134,7 @@ export function createEditor(root, { app, t, toast }) {
       <button type="button" id="edRedo" class="icon" data-tt="ed.redo">↷</button>
       <button type="button" id="edMagnet" class="icon" data-tt="ed.magnet" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3.5 2.5v5a4.5 4.5 0 0 0 9 0v-5"/><path d="M2 3h3M11 3h3" stroke-width="2.6"/></svg></button>
       <span class="sep"></span>
-      <span class="ed-aspect"><span class="dim" data-t="ed.aspect"></span><span class="seg" id="edAspect" role="group"><button type="button" data-a="16:9">16:9</button><button type="button" data-a="9:16">9:16</button><button type="button" data-a="1:1">1:1</button></span></span>
+      <span class="ed-aspect"><span class="dim" data-t="ed.aspect"></span><select id="edAspect" data-tt="ed.aspect"><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="1:1">1:1</option></select></span>
       <span class="ed-zoom"><button type="button" id="edZoomOut" class="icon" data-tt="ed.zoomOut">−</button><button type="button" id="edZoomIn" class="icon" data-tt="ed.zoomIn">+</button></span>
       <span class="ed-proj">
         <button type="button" id="edOpen" data-t="ed.open" data-tt="ed.openTip"></button>
@@ -151,6 +154,7 @@ export function createEditor(root, { app, t, toast }) {
     <input type="file" id="edFile" accept="video/*,image/*" multiple hidden>
     <input type="file" id="edMusic" accept="audio/*" multiple hidden>
     <input type="file" id="edOverlayFile" accept="video/*,image/*" multiple hidden>
+    <div class="ed-stickers" id="edStickers" role="dialog" hidden></div>
     <input type="file" id="edProj" accept=".fbproj,.json,application/json" hidden>
     <input type="file" id="edLutFile" accept=".cube" hidden>`;
 
@@ -313,6 +317,61 @@ export function createEditor(root, { app, t, toast }) {
     apply(p);
   }
 
+  // Имя на дорожке и в свойствах: у стикера - его название (у смайла - сам смайл), не имя файла
+  function shownName(name) {
+    const s = STK.parseSticker(name);
+    if (!s) return name;
+    return STK.isEmoji(s.id) ? `${t('ed.stk.emoji')} ${STK.emojiChar(s.id)}` : t(`ed.stk.${s.id}`);
+  }
+  // Стикер: картинка size x size; фигура - контур из core/stickers.js цветом с тёмной обводкой, смайл - символ шрифта
+  function stickerCanvas(id, color, size) {
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const g = c.getContext('2d');
+    if (STK.isEmoji(id)) {
+      g.font = `${Math.round(size * 0.78)}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(STK.emojiChar(id), size / 2, size * 0.54);
+      return c;
+    }
+    const pts = STK.shapePoints(id);
+    g.beginPath();
+    pts.forEach(([x, y], i) => (i ? g.lineTo(x * size, y * size) : g.moveTo(x * size, y * size)));
+    g.closePath();
+    g.fillStyle = color; g.fill();
+    g.lineJoin = 'round'; g.lineWidth = Math.max(1, size * 0.02); g.strokeStyle = 'rgba(0,0,0,0.35)'; g.stroke();
+    return c;
+  }
+  const stickerFile = (id, color) => new Promise((resolve) => stickerCanvas(id, color, 512).toBlob((b) => resolve(new File([b], STK.stickerName(id, color), { type: 'image/png' })), 'image/png'));
+  async function addSticker(id, color) {
+    const file = await stickerFile(id, color);
+    const key = await loadMedia(file, 'image');
+    const p = P();
+    apply(K.addOverlay(p, { src: key, name: file.name, kind: 'image', dur: media.get(key).dur }, { track: overlayTarget(p), start: time }));
+    const o = P().overlay[P().overlay.length - 1];
+    sels = [{ track: 'overlay', id: o.id }];
+    render();
+  }
+  async function recolorSticker(it, color) {
+    const s = STK.parseSticker(it.name);
+    if (!s || !s.color || s.color === color) return;
+    const file = await stickerFile(s.id, color);
+    const key = await loadMedia(file, 'image');
+    const p = P();
+    apply({ ...p, overlay: p.overlay.map((o) => (o.id === it.id ? { ...o, src: key, name: file.name } : o)) });
+  }
+  // Открытый проект: стикеры без файла рисуются заново по имени
+  async function restoreStickers(p) {
+    let q = p;
+    for (const name of T.missingSources(p)) {
+      const s = STK.parseSticker(name);
+      if (!s) continue;
+      const key = await loadMedia(await stickerFile(s.id, s.color || STK.DEFAULT_COLOR), 'image');
+      q = T.attachSource(q, name, key);
+    }
+    return q;
+  }
+
   // Куда класть «поверх»: выбранная дорожка поверх, если не заперта, иначе первая незапертая (нет - новая)
   function overlayTarget(p) {
     const t = selTrack && K.trackOf(p, selTrack);
@@ -340,8 +399,18 @@ export function createEditor(root, { app, t, toast }) {
   // прямоугольник frameRect, что и в экспорте); у «поверх» ещё хромакей и режим наложения
   const COMPOSITE = { normal: 'source-over', multiply: 'multiply', screen: 'screen', overlay: 'overlay', darken: 'darken', lighten: 'lighten', add: 'lighter' };
   const keyCanvas = document.createElement('canvas');
-  function drawClip(c, srcT, { alpha = 1, dx = 0, over = false, target = cx } = {}) {
+  function drawClip(c, srcT, { alpha = 1, dx = 0, over = false, target = cx, noFx = false } = {}) {
     const m = media.get(c.src);
+    // этап 7б: клип главной дорожки с эффектами - сначала весь его кадр (на чёрном, как в экспорте), потом эффекты
+    if (!over && !noFx && m && FX.hasEffects(c)) {
+      const [W, H] = [canvas.width, canvas.height];
+      const g = fxLayer(W, H);
+      g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+      const r = drawClip(c, srcT, { target: g, noFx: true });
+      applyEffects(g, W, H, c, KF.localOf(c, srcT) ?? 0);
+      target.save(); target.globalAlpha = alpha; target.drawImage(fxCanvas, dx, 0); target.restore();
+      return r;
+    }
     const [W, H] = [canvas.width, canvas.height];
     const f = F.fx(c);
     const el = m?.el;
@@ -398,6 +467,54 @@ export function createEditor(root, { app, t, toast }) {
       target.restore();
     }
     return r;
+  }
+  // Эффекты в просмотре - те же числа, что в плане ffmpeg (core/effects.js), в том же порядке
+  const fxCanvas = document.createElement('canvas'), fxTmp = document.createElement('canvas');
+  function fxLayer(W, H) {
+    for (const c of [fxCanvas, fxTmp]) if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    const g = fxCanvas.getContext('2d', { willReadFrequently: true });
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    return g;
+  }
+  function applyEffects(g, W, H, c, t) {
+    const e = FX.effectsOf(c);
+    const tg = fxTmp.getContext('2d', { willReadFrequently: true });
+    const copy = () => { tg.setTransform(1, 0, 0, 1, 0, 0); tg.globalCompositeOperation = 'copy'; tg.filter = 'none'; tg.drawImage(fxCanvas, 0, 0); tg.globalCompositeOperation = 'source-over'; };
+    const pixels = (fn) => { try { const d = g.getImageData(0, 0, W, H); fn(d.data); g.putImageData(d, 0, 0); } catch { /* холст недоступен */ } };
+    for (const id of FX.EFFECTS) {
+      const k = e[id];
+      if (!k) continue;
+      if (id === 'blur' || id === 'glow') {
+        copy();
+        g.save();
+        g.filter = `blur(${FX.blurSigma(id === 'blur' ? k : FX.glowK(k), H)}px)`;
+        if (id === 'blur') g.globalCompositeOperation = 'copy';
+        else { g.globalCompositeOperation = 'screen'; g.globalAlpha = k / 100; }
+        g.drawImage(fxTmp, 0, 0);
+        g.restore();
+      } else if (id === 'grain') pixels((d) => FX.addNoise(d, FX.grainAmp(k)));
+      else if (id === 'vignette') {
+        const R = Math.hypot(W / 2, H / 2);
+        const gr = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, R);
+        for (let s = 0; s <= 24; s++) { const v = Math.round(255 * FX.vignetteFactor(k, s / 24)); gr.addColorStop(s / 24, `rgb(${v},${v},${v})`); }
+        g.save(); g.globalCompositeOperation = 'multiply'; g.fillStyle = gr; g.fillRect(0, 0, W, H); g.restore();
+      } else if (id === 'pixelate') {
+        const n = FX.pixelCell(k, H), sw = Math.max(2, Math.round(W / n)), sh = Math.max(2, Math.round(H / n));
+        copy();
+        g.save(); g.imageSmoothingEnabled = false; g.globalCompositeOperation = 'copy';
+        tg.imageSmoothingEnabled = false;
+        tg.globalCompositeOperation = 'copy'; tg.drawImage(fxCanvas, 0, 0, W, H, 0, 0, sw, sh); tg.globalCompositeOperation = 'source-over';
+        g.drawImage(fxTmp, 0, 0, sw, sh, 0, 0, W, H);
+        g.restore(); tg.imageSmoothingEnabled = true;
+      } else if (id === 'vhs') pixels((d) => { FX.shiftRB(d, W, H, FX.vhsShift(k, H)); FX.addNoise(d, FX.vhsNoise(k)); FX.saturate(d, FX.vhsSat(k)); });
+      else if (id === 'shake') {
+        const s = FX.shakeAt(k, t);
+        copy();
+        g.save(); g.globalCompositeOperation = 'copy';
+        g.drawImage(fxTmp, W / 2 - (W * s.z) / 2 + s.dx * W, H / 2 - (H * s.z) / 2 + s.dy * H, W * s.z, H * s.z);
+        g.restore();
+      }
+    }
   }
   const layerCanvas = document.createElement('canvas');
   let layerCtx = null;
@@ -657,7 +774,7 @@ export function createEditor(root, { app, t, toast }) {
       keyMarks(b, 'video', c, lay[i].start);
     });
     for (const o of p.overlay) {
-      const b = block(laneOf[o.track], { id: o.id, track: 'overlay', start: o.start, len: K.overlayLen(o), label: `${o.name || '?'}${o.speed !== 1 ? ` ×${o.speed}` : ''}`, cls: `video ${o.kind}` });
+      const b = block(laneOf[o.track], { id: o.id, track: 'overlay', start: o.start, len: K.overlayLen(o), label: `${shownName(o.name) || '?'}${o.speed !== 1 ? ` ×${o.speed}` : ''}`, cls: `video ${o.kind}` });
       filmstrip(b, o, K.overlayLen(o) * k);
       keyMarks(b, 'overlay', o, o.start);
     }
@@ -874,7 +991,7 @@ export function createEditor(root, { app, t, toast }) {
     if (locked) { const l = document.createElement('p'); l.className = 'dim ed-lockednote'; l.textContent = t('ed.lockedNote'); box.append(l); }
     const title = document.createElement('p');
     title.className = 'ed-name';
-    title.textContent = it.name || it.text || '';
+    title.textContent = shownName(it.name) || it.text || '';
     box.append(title);
     if (sel.track !== 'text') keyRow(box, sel.track, it);
     if (sel.track === 'video') {
@@ -892,6 +1009,7 @@ export function createEditor(root, { app, t, toast }) {
       if (it.hasAudio && !it.audioOff && it.kind === 'video' && !it.reverse && !it.curve) box.append(actBtn('ed.detach', () => apply(K.detachAudio(p, 'video', id))));
       fxFields(box, 'video', it, p);
       colorFields(box, 'video', it);
+      effectFields(box, it);
     } else if (sel.track === 'overlay') {
       box.append(field('ed.start', numIn(it.start, 0.1, (v) => apply(K.updateOverlay(p, id, { start: v })))));
       if (it.kind === 'image') box.append(field('ed.len', numIn(it.out - it.in, 0.1, (v) => apply(K.updateOverlay(p, id, { out: it.in + v })), { min: T.MIN_LEN })));
@@ -903,6 +1021,9 @@ export function createEditor(root, { app, t, toast }) {
       }
       placeFields(box, 'overlay', it);
       if (it.hasAudio && !it.audioOff && !it.reverse && !it.curve) box.append(actBtn('ed.detach', () => apply(K.detachAudio(p, 'overlay', id))));
+      // стикер-фигура: цвет образцами (картинка рисуется заново, имя файла - с новым цветом)
+      const stk = STK.parseSticker(it.name);
+      if (stk && stk.color) box.append(field('ed.stickerColor', swatches(stk.color, (c) => recolorSticker(it, c), 'sticker')));
       fxFields(box, 'overlay', it, p);
       colorFields(box, 'overlay', it);
     } else if (sel.track === 'audio') {
@@ -1024,6 +1145,8 @@ export function createEditor(root, { app, t, toast }) {
 
   // Этап 5. Цвет: фильтр-набор с силой, ползунки (яркость, контраст, насыщенность, температура, оттенок, тени,
   // света), LUT .cube с силой, «Сбросить цвет». Ползунок двигается - кадр меняется сразу, в историю - одна правка.
+  // правка ползунком: live - кадр сразу (без истории), иначе - одна правка от состояния p0 на момент показа свойств
+  const liveGo = (p0) => (next, live) => { if (live) { h = { ...h, present: next }; draw(); } else { h = { ...h, present: p0 }; apply(next); } };
   function slider(label, value, min, max, fn, key) {
     const row = document.createElement('div');
     row.className = 'ed-slider';
@@ -1034,10 +1157,13 @@ export function createEditor(root, { app, t, toast }) {
     num.type = 'number'; num.min = min; num.max = max; num.step = 1; num.value = value; num.setAttribute('aria-label', t(label));
     const rng = document.createElement('input');
     rng.type = 'range'; rng.min = min; rng.max = max; rng.step = 1; rng.value = value; rng.setAttribute('aria-label', t(label));
+    // одно и то же значение второй раз не записывается (поле, убранное перерисовкой, ещё шлёт change при потере фокуса)
+    let last = value;
+    const commit = (v) => { if (v === last) return; last = v; fn(v, false); };
     rng.addEventListener('input', () => { num.value = rng.value; fn(+rng.value, true); });
-    rng.addEventListener('change', () => fn(+rng.value, false));
-    rng.addEventListener('dblclick', () => fn(0 < min ? min : 0, false));
-    num.addEventListener('change', () => fn(+num.value, false));
+    rng.addEventListener('change', () => commit(+rng.value));
+    rng.addEventListener('dblclick', () => commit(0 < min ? min : 0));
+    num.addEventListener('change', () => commit(+num.value));
     row.append(lab, num, rng);
     return row;
   }
@@ -1045,7 +1171,7 @@ export function createEditor(root, { app, t, toast }) {
     const p0 = P();
     const id = it.id;
     // live: кадр сразу (без истории), иначе - одна правка от состояния на момент показа свойств
-    const go = (next, live) => { if (live) { h = { ...h, present: next }; draw(); } else { h = { ...h, present: p0 }; apply(next); } };
+    const go = liveGo(p0);
     const head = document.createElement('h4');
     head.className = 'ed-sub'; head.textContent = t('ed.color');
     box.append(head);
@@ -1064,6 +1190,22 @@ export function createEditor(root, { app, t, toast }) {
       box.append(nm, slider('ed.lutK', it.lut.k, 0, 100, (v, live) => go(COL.setLut(p0, items, id, it.lut.id, v), live), 'lutK'));
     }
     if (it.color || it.filter || it.lut) { const rs = actBtn('ed.colorReset', () => apply(COL.resetColor(P(), items, id))); rs.id = 'edColorReset'; box.append(rs); }
+  }
+
+  // Этап 7б. Эффекты клипа главной дорожки: ползунок силы у каждого (0 - выключен), «Убрать эффекты»
+  function effectFields(box, it) {
+    const p0 = P();
+    const go = liveGo(p0);
+    const head = document.createElement('h4');
+    head.className = 'ed-sub'; head.textContent = t('ed.effects');
+    box.append(head);
+    const e = FX.effectsOf(it);
+    for (const id of FX.EFFECTS) {
+      const s = slider(`ed.fx.${id}`, e[id] || 0, 0, 100, (v, live) => go(FX.setEffect(p0, it.id, id, v), live));
+      s.dataset.fx = id;
+      box.append(s);
+    }
+    if (FX.hasEffects(it)) { const b = actBtn('ed.fxClear', () => apply(FX.EFFECTS.reduce((q, id) => FX.setEffect(q, it.id, id, 0), P()))); b.id = 'edFxClear'; box.append(b); }
   }
 
   // Этап 6. Стиль подписи: шаблон, жирный / курсив, выравнивание, место X / Y, обводка, тень, подложка, анимации
@@ -1173,7 +1315,7 @@ export function createEditor(root, { app, t, toast }) {
   }
 
   function render() {
-    for (const b of root.querySelectorAll('#edAspect button')) b.setAttribute('aria-pressed', String(b.dataset.a === P().aspect));
+    if ($('#edAspect').value !== P().aspect) { $('#edAspect').value = P().aspect; syncSelect($('#edAspect')); }
     $('#edUndo').disabled = !h.past.length;
     $('#edRedo').disabled = !h.future.length;
     $('#edDelete').disabled = !sels.length;
@@ -1354,6 +1496,41 @@ export function createEditor(root, { app, t, toast }) {
   $('#edAddMedia').addEventListener('click', () => $('#edFile').click());
   $('#edAddMusic').addEventListener('click', () => $('#edMusic').click());
   $('#edAddOverlay').addEventListener('click', () => $('#edOverlayFile').click());
+  // Этап 7в. Стикеры и фигуры: окно выбора (фигуры, смайлы, цвет фигур); выбранный - «поверх» в отметке времени
+  let stickerColor = STK.DEFAULT_COLOR;
+  const stickerBox = $('#edStickers');
+  function renderStickerBox() {
+    stickerBox.textContent = '';
+    const h4 = document.createElement('h4'); h4.className = 'ed-sub'; h4.textContent = t('ed.stickers');
+    const grid = document.createElement('div'); grid.className = 'ed-stk-grid';
+    for (const id of STK.STICKERS) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'ed-stk'; b.dataset.sticker = id;
+      b.setAttribute('aria-label', t(STK.isEmoji(id) ? 'ed.stk.emoji' : `ed.stk.${id}`));
+      b.title = b.getAttribute('aria-label');
+      const c = stickerCanvas(id, stickerColor, 40); c.setAttribute('aria-hidden', 'true');
+      b.append(c);
+      b.addEventListener('click', () => { stickerBox.hidden = true; $('#edAddSticker').setAttribute('aria-expanded', 'false'); addSticker(id, stickerColor); });
+      grid.append(b);
+    }
+    const lab = document.createElement('p'); lab.className = 'dim ed-stk-lab'; lab.textContent = t('ed.stickerColor');
+    stickerBox.append(h4, lab, swatches(stickerColor, (c) => { stickerColor = c; renderStickerBox(); }, 'stickerPick'), grid);
+  }
+  $('#edAddSticker').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = stickerBox.hidden;
+    if (open) renderStickerBox();
+    stickerBox.hidden = !open;
+    if (open) {
+      // над кнопкой (панель внизу окна), не за краем окна
+      const r = $('#edAddSticker').getBoundingClientRect(), bw = stickerBox.offsetWidth, bh = stickerBox.offsetHeight;
+      stickerBox.style.left = `${Math.max(8, Math.min(innerWidth - bw - 8, r.left))}px`;
+      stickerBox.style.top = `${Math.max(8, r.top - bh - 8)}px`;
+    }
+    $('#edAddSticker').setAttribute('aria-expanded', String(open));
+  });
+  // путь события, а не e.target: образец цвета перерисовывает окно, и к этому моменту его кнопки уже нет в документе
+  document.addEventListener('click', (e) => { const path = e.composedPath(); if (!stickerBox.hidden && !path.includes(stickerBox) && !path.includes($('#edAddSticker'))) { stickerBox.hidden = true; $('#edAddSticker').setAttribute('aria-expanded', 'false'); } });
   $('#edOverlayFile').addEventListener('change', (e) => { addFiles([...e.target.files], { overlay: true }); e.target.value = ''; });
   $('#edAddText').addEventListener('click', () => {
     const next = T.addText(P(), { text: t('ed.newText'), start: time, end: time + 3 });
@@ -1367,7 +1544,8 @@ export function createEditor(root, { app, t, toast }) {
   $('#edDelete').addEventListener('click', deleteSel);
   $('#edUndo').addEventListener('click', () => { h = T.undo(h); pruneSel(); render(); });
   $('#edRedo').addEventListener('click', () => { h = T.redo(h); pruneSel(); render(); });
-  for (const b of root.querySelectorAll('#edAspect button')) b.addEventListener('click', () => apply(T.setAspect(P(), b.dataset.a)));
+  $('#edAspect').addEventListener('change', (e) => apply(T.setAspect(P(), e.target.value)));
+  enhanceSelect($('#edAspect'));
   $('#edSave').addEventListener('click', () => { download('project.fbproj', new Blob([T.saveProject(P())], { type: 'application/json' })); toast(t('ed.saved')); });
   $('#edOpen').addEventListener('click', () => $('#edProj').click());
   $('#edProj').addEventListener('change', async (e) => {
@@ -1375,7 +1553,7 @@ export function createEditor(root, { app, t, toast }) {
     e.target.value = '';
     if (!f) return;
     try {
-      const p = T.loadProject(await f.text());
+      const p = await restoreStickers(T.loadProject(await f.text()));
       sels = []; time = 0;
       apply(p);
       const miss = T.missingSources(p);

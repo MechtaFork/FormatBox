@@ -593,3 +593,17 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .ed-slider input[type="number"] { width: 70px; }
 .ed-slider input[type="range"] { grid-column: 1 / -1; width: 100%; }
 .ed-lutname { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Видеоредактор, этап 7в: окно стикеров над кнопкой «+ Стикер» */
+/* как .pop (свой класс: законы и закрытие списков ищут .pop) */
+.ed-stickers { position: fixed; z-index: 90; width: 340px; padding: 12px 14px; background: var(--app-base); border: 1px solid var(--glass-border-strong); border-radius: 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45); }
+:root[data-theme="light"] .ed-stickers { box-shadow: 0 18px 50px rgba(30, 40, 70, 0.22); }
+.ed-stickers .ed-sub { margin: 0 0 8px; }
+.ed-stk-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 8px; }
+.ed-stk { display: grid; place-items: center; padding: 4px; margin: 0; aspect-ratio: 1; border-radius: 10px; }
+.ed-stk canvas { width: 36px; height: 36px; }
+/* этап 7в: в панели редактора на кнопку больше («+ Стикер»): «Кадр» - список (в этапе 9 видов кадра станет больше),
+   кнопки с текстом чуть уже; ряд на 1400 тот же */
+.ed-bar > button:not(.icon), .ed-proj button { padding-left: 9px; padding-right: 9px; }
+.ed-stickers .ed-stk-lab { margin: 0 0 6px; font-size: 12.5px; }
+.ed-stickers .swatches { flex-wrap: nowrap; justify-content: flex-start; }

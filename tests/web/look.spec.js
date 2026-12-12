@@ -144,7 +144,7 @@ for (const size of [WIDE, PHONE]) {
     await page.waitForFunction(() => window.formatboxApp.editor.project.video.length === 2);
     const r = await page.evaluate(() => {
       const lab = document.querySelector('[data-t="ed.aspect"]').getBoundingClientRect();
-      const seg = document.querySelector('#edAspect').getBoundingClientRect();
+      const seg = (document.querySelector('#edAspect').closest('.dd') || document.querySelector('#edAspect')).getBoundingClientRect();
       const marks = [...document.querySelectorAll('#edRuler span')].map((m) => m.getBoundingClientRect());
       let overlap = 0;
       // метки с воздухом: между соседними не меньше 28 px (0:00.5 через 50 px сливались - главная 18.11)

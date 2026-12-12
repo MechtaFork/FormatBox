@@ -5,6 +5,7 @@ import { fx, isPlainFx, speedSegments, geomFilters, keyColor, curveFactor } from
 import { isMoving, isKeyed, propCurve, propAt, pwlExpr, opacityCmds } from './keys.js';
 import { colorFilters, lutName } from './color.js';
 import { isAnimated, animSpans, needsScale, needsSlide, animExpr, textCenter } from './text.js';
+import { effectSegs } from './effects.js';
 
 // Этап 4 (ключевые кадры): кадр предмета с движением - слой во весь кадр. Исходник вписывается в кадр, кладётся на
 // прозрачное поле на 2 px шире с каждой стороны (край не тянется), perspective с eval=frame переносит углы поля туда,
@@ -119,6 +120,9 @@ export function exportPlan(p, files, { fps = 30, crf = 23, output = 'out.mp4' } 
       graph.push(`color=c=black:s=${w}x${h}:r=${fps}:d=${r3(len)}[vb${k}]`);
       graph.push(`[vb${k}][vf${k}]overlay=x=${r3(f.x * w)}-w/2:y=${r3(f.y * h)}-h/2:eof_action=pass,format=yuv420p,setsar=1[v${k}]`);
     }
+    // этап 7б: эффекты клипа - на его кадре w x h (выход того же размера, дальше склейка)
+    const fxs = effectSegs(c, `vp${k}`, `v${k}`, `x${k}`, w, h);
+    if (fxs) { graph[graph.length - 1] = graph[graph.length - 1].replace(new RegExp(`\\[v${k}\\]$`), `[vp${k}]`); graph.push(...fxs); }
     if (c.hasAudio && c.kind === 'video' && !c.audioOff && mainGain > 0) {
       const ve = volExpr('video', c, len);
       audioChain(graph, c, i, ve ? mainGain : (c.volume ?? 1) * mainGain, `a${k}`, ve);
