@@ -47,7 +47,7 @@ const E = 'web/app/editor.js';
 const app = 'tests/web/tracks.spec.js';
 export const windowMutants = [
   { name: 'tracks win: overlay not drawn', file: E, from: "    for (const { o, srcT } of K.overlaysAt(p, time)) drawOverlay(KF.atTime('overlay', o, time - o.start), srcT);\n", to: '', app, grep: 'поверх: в кадре' },
-  { name: 'tracks win: overlay ignores opacity', file: E, from: '    cx.globalAlpha = alpha * (over ? c.opacity : f.opacity);', to: '    cx.globalAlpha = alpha * (over ? 1 : f.opacity);', app, grep: 'поверх: в кадре' },
+  { name: 'tracks win: overlay ignores opacity', file: E, from: '    const a0 = alpha * (over ? c.opacity : f.opacity);', to: '    const a0 = alpha * (over ? 1 : f.opacity);', app, grep: 'поверх: в кадре' },
   { name: 'tracks win: overlay at the playhead ignored', file: E, from: "{ track: overlayTarget(p), start: time });", to: "{ track: overlayTarget(p), start: 0 });", app, grep: 'поверх: в кадре' },
   { name: 'tracks win: head heights off', file: 'web/app.css', from: '.ed-th.overlay { height: 52px; }', to: '.ed-th.overlay { height: 44px; }', app, grep: 'шапки дорожек' },
   { name: 'tracks win: no placeholder slot', file: E, from: "      if (!tg) { const ph = document.createElement('span'); ph.className = 'ed-tbtn ph'; hd.append(ph); continue; }", to: '      if (!tg) continue;', app, grep: 'шапки дорожек на одной высоте со своими полосами, сколько дорожек ни добавь \\(1600\\)' },

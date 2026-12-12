@@ -10,6 +10,7 @@
 // Проект v1 (до 12.12: без tracks и overlay) открывается и переводится в v2 (loadProject).
 import { curveFactor, srcAt, cleanFx, DEFAULT_FX, fx } from './clipfx.js';
 import { cleanKf, propsOf } from './keys.js';
+import { cleanLuts, cleanClipColor } from './color.js';
 
 export const MIN_LEN = 0.1;            // короче клип не обрезать
 export const IMAGE_LEN = 3;            // картинка по умолчанию, с
@@ -315,6 +316,9 @@ export function loadProject(json) {
   if (!d || d.kind !== 'video-project' || (d.v !== 1 && d.v !== 2) || !Array.isArray(d.video) || !Array.isArray(d.audio) || !Array.isArray(d.text)) throw new Error('bad-project');
   if (d.v === 2 && (!Array.isArray(d.tracks) || !Array.isArray(d.overlay))) throw new Error('bad-project');
   let p = newProject(d.aspect);
+  // этап 5: LUT проекта - до клипов (клипы ссылаются на них)
+  const luts = cleanLuts(d.luts);
+  if (Object.keys(luts).length) p = { ...p, luts };
   // дорожки: старые id -> новые; v1 - всё на первой дорожке звука и подписей
   const map = new Map([['main', 'main']]);
   const KINDS = ['overlay', 'audio', 'text'];
@@ -340,6 +344,7 @@ export function loadProject(json) {
     p = { ...p, video: p.video.map((v) => (v.id === id ? { ...v, ...fxOf(c) } : v)) };
     if (c.kind === 'freeze') p = { ...p, video: p.video.map((v) => (v.id === id ? { ...v, kind: 'freeze', at: Math.max(0, num(c.at, 0)), hasAudio: false } : v)) };
     p = { ...p, video: p.video.map((v) => (v.id === id ? withKf(v, cleanKf(c.kf, propsOf('video', v))) : v)) };
+    p = { ...p, video: p.video.map((v) => (v.id === id ? { ...v, ...cleanClipColor(c, luts) } : v)) };
   }
   for (const a of d.audio) {
     p = addAudio(p, { src: null, name: String(a.name || ''), dur: a.dur, start: a.start, track: tr(a, 'audio') });
@@ -376,7 +381,7 @@ function loadOverlay(p, o, tid) {
     id: q.nextId, track, src: null, name: String(o.name || ''), kind: image ? 'image' : 'video', dur, in: a, out: clamp(num(o.out, dur), a + MIN_LEN, dur),
     speed: clamp(num(o.speed, 1), SPEEDS[0], SPEEDS[1]), volume: clamp(num(o.volume, 1), 0, 2), start: Math.max(0, num(o.start, 0)),
     x: clamp(num(o.x, 0.5), 0, 1), y: clamp(num(o.y, 0.5), 0, 1), scale: clamp(num(o.scale, 0.5), 0.05, 4), opacity: clamp(num(o.opacity, 1), 0, 1),
-    hasAudio: !image && Boolean(o.hasAudio), ...(o.audioOff ? { audioOff: true } : {}), ...fxOf(o, true),
+    hasAudio: !image && Boolean(o.hasAudio), ...(o.audioOff ? { audioOff: true } : {}), ...fxOf(o, true), ...cleanClipColor(o, q.luts || {}),
   };
   return { ...q, nextId: q.nextId + 1, overlay: [...q.overlay, withKf(item, cleanKf(o.kf, propsOf('overlay', item)))] };
 }

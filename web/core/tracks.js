@@ -211,7 +211,7 @@ export function freezeAt(p, t, len = FREEZE_LEN) {
   const d = Math.min(60, Math.max(MIN_LEN, len));
   const local = t - l[i].start;
   // ключевые кадры: стоп-кадр берёт место, размер, наклон и непрозрачность, какие видны в этот момент
-  const frz = { id: p.nextId, src: c.src, name: c.name, kind: 'freeze', at: Math.round(at * 1000) / 1000, dur: IMAGE_MAX, in: 0, out: d, speed: 1, volume: 1, trans: null, hasAudio: false, ...pickGeom(atTime('video', c, local)) };
+  const frz = { id: p.nextId, src: c.src, name: c.name, kind: 'freeze', at: Math.round(at * 1000) / 1000, dur: IMAGE_MAX, in: 0, out: d, speed: 1, volume: 1, trans: null, hasAudio: false, ...pickGeom(atTime('video', c, local)), ...pickColor(c) };
   let video = [...p.video];
   let nextId = p.nextId + 1;
   const cutSrc = srcAt({ ...c, reverse: false }, local);
@@ -224,6 +224,8 @@ export function freezeAt(p, t, len = FREEZE_LEN) {
   if (video[0].trans) video = [{ ...video[0], trans: null }, ...video.slice(1)];
   return { ...p, nextId, video };
 }
+// цвет стоп-кадра - как у клипа (этап 5)
+const pickColor = (c) => ({ ...(c.color ? { color: c.color } : {}), ...(c.filter ? { filter: c.filter } : {}), ...(c.lut ? { lut: c.lut } : {}) });
 const pickGeom = (c) => { const f = fx(c); return { rot: f.rot, flipH: f.flipH, flipV: f.flipV, crop: f.crop, x: f.x, y: f.y, scale: f.scale, angle: f.angle, opacity: f.opacity }; };
 
 export { clipLen };

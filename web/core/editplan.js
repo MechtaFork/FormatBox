@@ -3,6 +3,7 @@
 import { layout, clipLen, duration, ASPECTS } from './timeline.js';
 import { fx, isPlainFx, speedSegments, geomFilters, keyColor, curveFactor } from './clipfx.js';
 import { isMoving, isKeyed, propCurve, propAt, pwlExpr, opacityCmds } from './keys.js';
+import { colorFilters, lutName } from './color.js';
 
 // Этап 4 (ключевые кадры): кадр предмета с движением - слой во весь кадр. Исходник вписывается в кадр, кладётся на
 // прозрачное поле на 2 px шире с каждой стороны (край не тянется), perspective с eval=frame переносит углы поля туда,
@@ -102,7 +103,10 @@ export function exportPlan(p, files, { fps = 30, crf = 23, output = 'out.mp4' } 
     if (c.kind === 'image') args.push('-loop', '1', '-t', r3(len), '-i', files.video[k]);
     else args.push('-i', files.video[k]);
     const i = n++;
-    const src = videoChain(graph, c, i, len, fps, `vs${k}`);
+    let src = videoChain(graph, c, i, len, fps, `vs${k}`);
+    // этап 5: цвет (насыщенность, тон, LUT) - после кадрирования и поворота, до места в кадре
+    const col = colorFilters(p, c, lutName('video', k));
+    if (col) { graph.push(`[${src}]${col}[vc${k}]`); src = `vc${k}`; }
     const f = fx(c);
     if (isMoving('video', c)) {
       graph.push(`[${src}]fps=${fps},${movingLayer('video', c, len, w, h, fps, `opv${k}`)}[vf${k}]`);
@@ -167,7 +171,9 @@ export function exportPlan(p, files, { fps = 30, crf = 23, output = 'out.mp4' } 
       const bw = Math.max(2, Math.round(w * o.scale)), bh = Math.max(2, Math.round(h * o.scale));
       const src = videoChain(graph, o, i, len, fps, `os${k}`);
       const f = fx(o);
-      const key = f.key ? `,chromakey=${keyColor(f.key)}:${r3(f.key.sim)}:${r3(f.key.soft)}` : '';
+      // хромакей по исходным цветам, цвет - после него (прозрачность сохраняется)
+      const col = colorFilters(p, o, lutName('overlay', k));
+      const key = (f.key ? `,chromakey=${keyColor(f.key)}:${r3(f.key.sim)}:${r3(f.key.soft)}` : '') + (col ? `,${col},format=yuva420p` : '');
       const mode = BLEND_FF[f.blend];
       const moving = isMoving('overlay', o);
       // режим наложения: слой во весь кадр нейтрального цвета (на нём режим ничего не меняет), сверху - предмет;

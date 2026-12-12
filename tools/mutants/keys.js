@@ -49,7 +49,7 @@ export default [
   { name: 'keys: load drops audio keys', file: L, from: "    p = { ...p, audio: p.audio.map((v, i) => (i === p.audio.length - 1 ? withKf(v, cleanKf(a.kf, ['volume'])) : v)) };\n", to: '', test: T },
   { name: 'keys: load drops overlay keys', file: L, from: "overlay: [...q.overlay, withKf(item, cleanKf(o.kf, propsOf('overlay', item)))] };", to: 'overlay: [...q.overlay, item] };', test: T },
   { name: 'keys: detach drops volume keys', file: K, from: ', fadeIn: 0, fadeOut: 0, ...(c.kf?.volume ? { kf: { volume: c.kf.volume } } : {}) };', to: ', fadeIn: 0, fadeOut: 0 };', test: T },
-  { name: 'keys: freeze ignores keys', file: K, from: '...pickGeom(atTime(\'video\', c, local)) };', to: '...pickGeom(c) };', test: T },
+  { name: 'keys: freeze ignores keys', file: K, from: '...pickGeom(atTime(\'video\', c, local)), ', to: '...pickGeom(c), ', test: T },
   { name: 'keys: split cut ignores reverse', file: L, from: '  const cut = round3(srcAt(c, t - l[i].start));', to: '  const cut = round3(c.in + (t - l[i].start) * c.speed);', test: C },
   { name: 'keys: split halves ignore reverse', file: L, from: '  const left = rev ? { ...c, in: cut } : { ...c, out: cut };', to: '  const left = { ...c, out: cut };', test: C },
 ];
@@ -58,7 +58,7 @@ const E = 'web/app/editor.js';
 const app = 'tests/web/keys.spec.js';
 export const windowMutants = [
   { name: 'keys win: overlay drawn without keys', file: E, from: "drawOverlay(KF.atTime('overlay', o, time - o.start), srcT);", to: 'drawOverlay(o, srcT);', app, grep: 'поверх» с 0,4 с' },
-  { name: 'keys win: tilt not drawn', file: E, from: '    cx.rotate(((f.rot + f.angle) * Math.PI) / 180);', to: '    cx.rotate((f.rot * Math.PI) / 180);', app, grep: 'наклон' },
+  { name: 'keys win: tilt not drawn', file: E, from: '    g.rotate(((f.rot + f.angle) * Math.PI) / 180);', to: '    g.rotate((f.rot * Math.PI) / 180);', app, grep: 'наклон' },
   { name: 'keys win: field shows static value', file: E, from: 'numIn(Math.round(KF.propAt(items, it, prop, local) * mul * 10) / 10,', to: 'numIn(Math.round(KF.baseValue(items, it, prop) * mul * 10) / 10,', app, grep: 'поверх» с 0,4 с' },
   { name: 'keys win: field edits at clip start', file: E, from: '(v) => apply(KF.setProps(P(), items, it.id, { [prop]: v / mul }, local)), lim));', to: '(v) => apply(KF.setProps(P(), items, it.id, { [prop]: v / mul }, 0)), lim));', app, grep: 'поверх» с 0,4 с' },
   { name: 'keys win: no diamonds on overlay', file: E, from: "      keyMarks(b, 'overlay', o, o.start);\n", to: '', app, grep: 'поверх» с 0,4 с' },

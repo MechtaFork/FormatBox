@@ -6,6 +6,7 @@ import { snapPoints, snap, snapSpan } from '../core/snap.js';
 import * as K from '../core/tracks.js';
 import * as F from '../core/clipfx.js';
 import * as KF from '../core/keys.js';
+import * as COL from '../core/color.js';
 import { thumbTimes, peaks, peakSlice, waveHeight, shuttle, keyAction, removeSelection, toggleSelect } from '../core/strip.js';
 import { enhanceAll } from './picker.js';
 
@@ -101,7 +102,8 @@ export function createEditor(root, { app, t, toast }) {
     <input type="file" id="edFile" accept="video/*,image/*" multiple hidden>
     <input type="file" id="edMusic" accept="audio/*" multiple hidden>
     <input type="file" id="edOverlayFile" accept="video/*,image/*" multiple hidden>
-    <input type="file" id="edProj" accept=".fbproj,.json,application/json" hidden>`;
+    <input type="file" id="edProj" accept=".fbproj,.json,application/json" hidden>
+    <input type="file" id="edLutFile" accept=".cube" hidden>`;
 
   const canvas = $('#edCanvas');
   const cx = canvas.getContext('2d');
@@ -299,10 +301,15 @@ export function createEditor(root, { app, t, toast }) {
     let cw = iw * (1 - f.crop.l - f.crop.r), ch = ih * (1 - f.crop.t - f.crop.b);
     if (f.rot % 180) [cw, ch] = [ch, cw];
     const r = over ? K.overlayRect(c, cw, ch, W, H) : F.frameRect(c, iw, ih, W, H);
-    cx.save();
-    cx.globalAlpha = alpha * (over ? c.opacity : f.opacity);
-    if (over) cx.globalCompositeOperation = COMPOSITE[f.blend] || 'source-over';
-    if (!m) { cx.fillStyle = '#333'; cx.fillRect(dx + r.x, r.y, r.w, r.h); cx.restore(); return r; }
+    // этап 5: клип с цветом рисуется в свой слой, его точки идут через ту же математику, что и экспорт
+    // (core/color.js), потом слой ложится в кадр с прозрачностью и наложением
+    const colored = Boolean(m) && !COL.isPlainColor(P(), c);
+    const g = colored ? layer(W, H) : cx;
+    const a0 = alpha * (over ? c.opacity : f.opacity);
+    const op = over ? (COMPOSITE[f.blend] || 'source-over') : 'source-over';
+    g.save();
+    if (!colored) { g.globalAlpha = a0; g.globalCompositeOperation = op; }
+    if (!m) { g.fillStyle = '#333'; g.fillRect(dx + r.x, r.y, r.w, r.h); g.restore(); return r; }
     // источник: кадрированный кусок; хромакей - через свой холст
     const sx = iw * f.crop.l, sy = ih * f.crop.t, sw = iw * (1 - f.crop.l - f.crop.r), sh = ih * (1 - f.crop.t - f.crop.b);
     let img = el, ix = sx, iy = sy;
@@ -323,13 +330,33 @@ export function createEditor(root, { app, t, toast }) {
       } catch { /* кадр ещё не готов */ }
     }
     const iw2 = img === keyCanvas ? keyCanvas.width : sw, ih2 = img === keyCanvas ? keyCanvas.height : sh;
-    cx.translate(dx + r.x + r.w / 2, r.y + r.h / 2);
-    cx.rotate(((f.rot + f.angle) * Math.PI) / 180);
-    cx.scale(f.flipH ? -1 : 1, f.flipV ? -1 : 1);
+    g.translate(dx + r.x + r.w / 2, r.y + r.h / 2);
+    g.rotate(((f.rot + f.angle) * Math.PI) / 180);
+    g.scale(f.flipH ? -1 : 1, f.flipV ? -1 : 1);
     const [dw, dh] = f.rot % 180 ? [r.h, r.w] : [r.w, r.h];
-    try { cx.drawImage(img, ix, iy, iw2, ih2, -dw / 2, -dh / 2, dw, dh); } catch { /* кадр ещё не декодирован */ }
-    cx.restore();
+    try { g.drawImage(img, ix, iy, iw2, ih2, -dw / 2, -dh / 2, dw, dh); } catch { /* кадр ещё не декодирован */ }
+    g.restore();
+    if (colored) {
+      const a = (f.angle * Math.PI) / 180, hw = Math.abs((r.w / 2) * Math.cos(a)) + Math.abs((r.h / 2) * Math.sin(a)), hh = Math.abs((r.w / 2) * Math.sin(a)) + Math.abs((r.h / 2) * Math.cos(a));
+      const ccx = dx + r.x + r.w / 2, ccy = r.y + r.h / 2;
+      const x0 = Math.max(0, Math.floor(ccx - hw)), y0 = Math.max(0, Math.floor(ccy - hh)), x1 = Math.min(W, Math.ceil(ccx + hw)), y1 = Math.min(H, Math.ceil(ccy + hh));
+      if (x1 > x0 && y1 > y0) {
+        try { const d = g.getImageData(x0, y0, x1 - x0, y1 - y0); COL.applyPixels(d.data, P(), c); g.putImageData(d, x0, y0); } catch { /* холст недоступен */ }
+      }
+      cx.save();
+      cx.globalAlpha = a0; cx.globalCompositeOperation = op;
+      cx.drawImage(layerCanvas, 0, 0);
+      cx.restore();
+    }
     return r;
+  }
+  const layerCanvas = document.createElement('canvas');
+  let layerCtx = null;
+  function layer(W, H) {
+    if (layerCanvas.width !== W || layerCanvas.height !== H) { layerCanvas.width = W; layerCanvas.height = H; layerCtx = null; }
+    layerCtx = layerCtx || layerCanvas.getContext('2d', { willReadFrequently: true });
+    layerCtx.clearRect(0, 0, W, H);
+    return layerCtx;
   }
   const drawMedia = (clip, srcT, alpha = 1, dx = 0) => drawClip(clip, srcT, { alpha, dx });
 
@@ -755,6 +782,9 @@ export function createEditor(root, { app, t, toast }) {
 
   function renderInspector() {
     const box = $('#edInsp');
+    // свойства перерисовываются при каждой перемотке (ключевые кадры) - прокрутка не должна прыгать вверх
+    const keep = box.scrollTop;
+    requestAnimationFrame(() => { if (box.scrollTop !== keep && box.scrollHeight > keep) box.scrollTop = keep; });
     box.innerHTML = `<h3>${t('ed.inspector')}</h3>`;
     if (sels.length > 1) {
       const m = document.createElement('p'); m.className = 'ed-name'; m.textContent = t('ed.multi', { n: sels.length });
@@ -790,6 +820,7 @@ export function createEditor(root, { app, t, toast }) {
       }
       if (it.hasAudio && !it.audioOff && it.kind === 'video' && !it.reverse && !it.curve) box.append(actBtn('ed.detach', () => apply(K.detachAudio(p, 'video', id))));
       fxFields(box, 'video', it, p);
+      colorFields(box, 'video', it);
     } else if (sel.track === 'overlay') {
       box.append(field('ed.start', numIn(it.start, 0.1, (v) => apply(K.updateOverlay(p, id, { start: v })))));
       if (it.kind === 'image') box.append(field('ed.len', numIn(it.out - it.in, 0.1, (v) => apply(K.updateOverlay(p, id, { out: it.in + v })), { min: T.MIN_LEN })));
@@ -802,6 +833,7 @@ export function createEditor(root, { app, t, toast }) {
       placeFields(box, 'overlay', it);
       if (it.hasAudio && !it.audioOff && !it.reverse && !it.curve) box.append(actBtn('ed.detach', () => apply(K.detachAudio(p, 'overlay', id))));
       fxFields(box, 'overlay', it, p);
+      colorFields(box, 'overlay', it);
     } else if (sel.track === 'audio') {
       box.append(field('ed.start', numIn(it.start, 0.1, (v) => apply(T.updateAudio(p, id, { start: v })))));
       box.append(field('ed.in', numIn(it.in, 0.1, (v) => apply(T.updateAudio(p, id, { in: v, out: it.out })), { max: it.dur })));
@@ -916,6 +948,50 @@ export function createEditor(root, { app, t, toast }) {
     box.append(row);
     if (on) box.append(field('ed.ease', selIn(KF.easeAt(it, local), KF.EASES.map((e) => [e, `ed.ease.${e}`]), (v) => apply(KF.setEaseAt(P(), items, it.id, local, v)))));
     if (KF.hasKeys(it)) { const c = actBtn('ed.clearKeys', () => apply(KF.clearKeys(P(), items, it.id, local))); c.id = 'edClearKeys'; box.append(c); }
+  }
+
+  // Этап 5. Цвет: фильтр-набор с силой, ползунки (яркость, контраст, насыщенность, температура, оттенок, тени,
+  // света), LUT .cube с силой, «Сбросить цвет». Ползунок двигается - кадр меняется сразу, в историю - одна правка.
+  function slider(label, value, min, max, fn, key) {
+    const row = document.createElement('div');
+    row.className = 'ed-slider';
+    if (key) row.dataset.adj = key;
+    const lab = document.createElement('span');
+    lab.textContent = t(label);
+    const num = document.createElement('input');
+    num.type = 'number'; num.min = min; num.max = max; num.step = 1; num.value = value; num.setAttribute('aria-label', t(label));
+    const rng = document.createElement('input');
+    rng.type = 'range'; rng.min = min; rng.max = max; rng.step = 1; rng.value = value; rng.setAttribute('aria-label', t(label));
+    rng.addEventListener('input', () => { num.value = rng.value; fn(+rng.value, true); });
+    rng.addEventListener('change', () => fn(+rng.value, false));
+    rng.addEventListener('dblclick', () => fn(0 < min ? min : 0, false));
+    num.addEventListener('change', () => fn(+num.value, false));
+    row.append(lab, num, rng);
+    return row;
+  }
+  function colorFields(box, items, it) {
+    const p0 = P();
+    const id = it.id;
+    // live: кадр сразу (без истории), иначе - одна правка от состояния на момент показа свойств
+    const go = (next, live) => { if (live) { h = { ...h, present: next }; draw(); } else { h = { ...h, present: p0 }; apply(next); } };
+    const head = document.createElement('h4');
+    head.className = 'ed-sub'; head.textContent = t('ed.color');
+    box.append(head);
+    box.append(field('ed.filter', selIn(it.filter?.id || '', [['', 'ed.filter.none'], ...Object.keys(COL.PRESETS).map((k) => [k, `ed.filter.${k}`])], (v) => apply(COL.setFilter(P(), items, id, v || null, it.filter?.k ?? 100)))));
+    if (it.filter) box.append(slider('ed.filterK', it.filter.k, 0, 100, (v, live) => go(COL.setFilter(p0, items, id, it.filter.id, v), live), 'filterK'));
+    for (const k of COL.ADJ) box.append(slider(`ed.adj.${k}`, it.color?.[k] || 0, -100, 100, (v, live) => go(COL.setColor(p0, items, id, { [k]: v }), live), k));
+    const row = document.createElement('div');
+    row.className = 'ed-acts';
+    const load = actBtn('ed.lutLoad', () => $('#edLutFile').click());
+    load.id = 'edLutLoad';
+    row.append(load);
+    if (it.lut) { const rm = actBtn('ed.lutRemove', () => apply(COL.setLut(P(), items, id, null))); rm.id = 'edLutRemove'; row.append(rm); }
+    box.append(row);
+    if (it.lut) {
+      const nm = document.createElement('p'); nm.className = 'dim ed-lutname'; nm.textContent = p0.luts[it.lut.id].name;
+      box.append(nm, slider('ed.lutK', it.lut.k, 0, 100, (v, live) => go(COL.setLut(p0, items, id, it.lut.id, v), live), 'lutK'));
+    }
+    if (it.color || it.filter || it.lut) { const rs = actBtn('ed.colorReset', () => apply(COL.resetColor(P(), items, id))); rs.id = 'edColorReset'; box.append(rs); }
   }
 
   const SPEED_OPTS = [['0.25', '×0.25'], ['0.5', '×0.5'], ['0.75', '×0.75'], ['1', '×1'], ['1.5', '×1.5'], ['2', '×2'], ['3', '×3'], ['4', '×4']];
@@ -1034,6 +1110,8 @@ export function createEditor(root, { app, t, toast }) {
         names.audio.push(name);
       }
       for (const [i, x] of p.text.entries()) { const name = `tx${i}.png`; files.push({ name, bytes: await textPng(x) }); names.text.push(name); }
+      // LUT клипов - своими файлами с силой клипа (имена знает план)
+      for (const f of COL.lutFiles(q)) files.push({ name: f.name, bytes: new TextEncoder().encode(f.text) });
       const plan = exportPlan(q, names, { output: 'edit.mp4' });
       const res = await ffmpegRun(files, plan.args, 'edit.mp4', { duration: plan.duration, progress: (v) => { $('#edExport').textContent = t('ed.exporting', { p: Math.round(v * 100) }); } });
       // сохранение по общему закону имён: «имя-edit.mp4»; браузер - скачивание (или выбранная папка), ПК - рядом
@@ -1164,6 +1242,17 @@ export function createEditor(root, { app, t, toast }) {
     } catch { toast(t('ed.badProject')); }
   });
   $('#edExport').addEventListener('click', doExport);
+  // LUT .cube - выбранному клипу (главному или «поверх»); битый файл - сообщение, проект не меняется
+  $('#edLutFile').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    const s = primary();
+    if (!f || !s || !['video', 'overlay'].includes(s.track)) return;
+    try {
+      const { project, id } = COL.addLut(P(), f.name, await f.text());
+      apply(COL.setLut(project, s.track, s.id, id, 100));
+    } catch { toast(t('ed.badLut')); }
+  });
   $('#edRuler').addEventListener('pointerdown', (e) => seek((e.clientX - $('#edRuler').getBoundingClientRect().left) / pxPerSec()));
   $('#edZoomIn').addEventListener('click', () => setZoom(zoom * 1.6));
   $('#edZoomOut').addEventListener('click', () => setZoom(zoom / 1.6));

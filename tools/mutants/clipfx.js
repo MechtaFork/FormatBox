@@ -27,7 +27,7 @@ export default [
   { name: 'clipfx: plan without reverse', file: P, from: "  const rev = fx(c).reverse ? ',reverse' : '';", to: "  const rev = '';", test: T },
   { name: 'clipfx: plan curve as one piece', file: P, from: '  if (segs.length === 1) {\n    graph.push(`[${i}:v]trim', to: '  if (true) {\n    graph.push(`[${i}:v]trim', test: T },
   { name: 'clipfx: plan blend ignored', file: P, from: '  const mode = BLEND_FF[f.blend];', to: '  const mode = null;', test: T },
-  { name: 'clipfx: plan chroma key ignored', file: P, from: "      const key = f.key ? `,chromakey=${keyColor(f.key)}:${r3(f.key.sim)}:${r3(f.key.soft)}` : '';", to: "      const key = '';", test: T },
+  { name: 'clipfx: plan chroma key ignored', file: P, from: "      const key = (f.key ? `,chromakey=${keyColor(f.key)}:${r3(f.key.sim)}:${r3(f.key.soft)}` : '')", to: "      const key = ('')", test: T },
   { name: 'clipfx: load drops clip fx', file: L, from: '    p = { ...p, video: p.video.map((v) => (v.id === id ? { ...v, ...fxOf(c) } : v)) };\n', to: '', test: T },
   { name: 'clipfx: load drops freeze', file: L, from: "    if (c.kind === 'freeze') p = { ...p, video:", to: "    if (false) p = { ...p, video:", test: T },
 ];
@@ -38,7 +38,7 @@ export const windowMutants = [
   { name: 'clipfx win: preview drag ignored', file: E, from: "      next = movePlace(p0, hit, { x: s0.x + (qx - px) / canvas.width, y: s0.y + (qy - py) / canvas.height });", to: '      next = p0;', app, grep: 'тянется мышью' },
   { name: 'clipfx win: wheel does not scale', file: E, from: "    apply(movePlace(P(), s, { scale: Math.round(cur * (e.deltaY < 0 ? 1.05 : 1 / 1.05) * 1000) / 1000 }));", to: '', app, grep: 'тянется мышью' },
   { name: 'clipfx win: drag commits every move', file: E, from: "      h = { ...h, present: next };\n      draw();\n    };\n    const up = () => {\n      canvas.removeEventListener", to: "      apply(next);\n    };\n    const up = () => {\n      canvas.removeEventListener", app, grep: 'тянется мышью' },
-  { name: 'clipfx win: flip not drawn', file: E, from: '    cx.scale(f.flipH ? -1 : 1, f.flipV ? -1 : 1);', to: '    cx.scale(1, f.flipV ? -1 : 1);', app, grep: 'отражение' },
+  { name: 'clipfx win: flip not drawn', file: E, from: '    g.scale(f.flipH ? -1 : 1, f.flipV ? -1 : 1);', to: '    g.scale(1, f.flipV ? -1 : 1);', app, grep: 'отражение' },
   { name: 'clipfx win: chroma key not drawn', file: E, from: '    if (over && f.key) {', to: '    if (false) {', app, grep: 'хромакей' },
   { name: 'clipfx win: freeze at clip start', file: E, from: "b('ed.freeze', () => apply(K.freezeAt(p, time)));", to: "b('ed.freeze', () => apply(K.freezeAt(p, 0)));", app, grep: 'Повтор' },
 ];

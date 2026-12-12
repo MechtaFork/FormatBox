@@ -489,11 +489,11 @@ test('настоящий ffmpeg: белая полоса с ключами ме�
     const W = 128, H = 72;
     for (const t of [0.3, 1, 1.6]) {
       const g = frameGray(ff.bin, path.join(dir, 'out.mp4'), t, W, H);
-      let s = 0, sx = 0, sy = 0, sxy = 0;
+      let s = 0, sx = 0, sy = 0, sxy = 0, sxx = 0, syy = 0;
       const pts = [];
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = g[y * W + x]; if (v > 128) { s += 1; sx += x + 0.5; sy += y + 0.5; pts.push([x + 0.5, y + 0.5]); } }
       assert.ok(s > 10, `полоса видна в ${t}`);
-      for (const [x, y] of pts) sxy += (x - sx / s) * (y - sy / s);
+      for (const [x, y] of pts) { sxy += (x - sx / s) * (y - sy / s); sxx += (x - sx / s) ** 2; syy += (y - sy / s) ** 2; }
       // кадр видео - ровная сетка 1/30 с: ждём то место, что в ближайшем кадре
       const tt = Math.round(t * 30) / 30;
       const c = p.video[0];
@@ -501,10 +501,12 @@ test('настоящий ffmpeg: белая полоса с ключами ме�
       near(sy / s / H, KF.propAt('video', c, 'y', tt), 0.04, `y в ${t}`);
       // размер: полоса 320x80 вписана в 1280 по ширине -> 1280 x 320 на scale 1, площадь поворотом не меняется
       const k = KF.propAt('video', c, 'scale', tt);
-      near(s / (W * H), (k * 1280 * k * 320) / (1280 * 720), 0.012, `размер в ${t}`);
-      // наклон по часовой (ось y вниз, как в просмотре canvas.rotate): правый конец ниже левого
+      const area = (k * 1280 * k * 320) / (1280 * 720);
+      near(s / (W * H), area, area * 0.15, `размер в ${t}`);
+      // наклон по часовой (ось y вниз, как в просмотре canvas.rotate): главная ось полосы - под тем же углом
       const ang = KF.propAt('video', c, 'angle', tt);
-      if (ang > 8) assert.ok(sxy / s > 0.5, `наклон в ту же сторону в ${t}: ${sxy / s}`);
+      const axis = (0.5 * Math.atan2(2 * sxy, sxx - syy) * 180) / Math.PI;
+      near(axis, ang, 4, `наклон в ${t}`);
     }
     const dark = frameGray(ff.bin, path.join(dir, 'out.mp4'), 2.85, W, H);
     assert.ok(Math.max(...dark) < 40, 'непрозрачность 0 - квадрата нет');

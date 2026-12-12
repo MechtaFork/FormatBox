@@ -586,3 +586,10 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .ed-keys .ed-act .dia { display: inline-block; width: 8px; height: 8px; margin: 0 8px 1px 2px; transform: rotate(45deg); border: 1.5px solid currentColor; border-radius: 1px; }
 .ed-keys .ed-act[aria-pressed="true"] .dia { background: currentColor; }
 .ed-keys #edPrevKey, .ed-keys #edNextKey { min-width: 34px; }
+
+/* этап 5: цвет - подзаголовок раздела и ползунки (подпись и число сверху, ползунок во всю ширину) */
+.ed-insp .ed-sub { margin: 8px 0 0; padding-top: 12px; border-top: 1px solid var(--glass-border); font-size: 14px; }
+.ed-slider { display: grid; grid-template-columns: 1fr 70px; gap: 4px 12px; align-items: center; }
+.ed-slider input[type="number"] { width: 70px; }
+.ed-slider input[type="range"] { grid-column: 1 / -1; width: 100%; }
+.ed-lutname { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

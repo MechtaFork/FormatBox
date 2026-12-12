@@ -30,8 +30,8 @@ test('закон: справка называет каждый вид «В 3D и
     const d = DICTS[lang];
     // виды «В 3D из картинки», названия инструментов (без строк-описаний), кнопки очереди, главного выбора и редактора
     const keys = Object.keys(d).filter((k) => /^to3d\.(?!none)/.test(k) || /^tool\.[a-zA-Z0-9]+$/.test(k) || /^(nav|mode)\.[a-z]+$/.test(k)
-      || /^ed\.(addMedia|addMusic|addText|addOverlay|splitTip|deleteTip|magnet|hide|mute|lock|detach|posX|posY|scale|opacity|trackVolume|removeTrack|undo|redo|aspect|save|open|export|in|out|len|speed|volume|trans|transDur|start|fadeIn|fadeOut|text|textStart|textEnd|size|color|pos|font|keyframe|prevKey|nextKey|ease|clearKeys|angle)$/.test(k)
-      || /^ed\.(trans|pos|ease)\.(?!none)/.test(k));
+      || /^ed\.(addMedia|addMusic|addText|addOverlay|splitTip|deleteTip|magnet|hide|mute|lock|detach|posX|posY|scale|opacity|trackVolume|removeTrack|undo|redo|aspect|save|open|export|in|out|len|speed|volume|trans|transDur|start|fadeIn|fadeOut|text|textStart|textEnd|size|color|pos|font|keyframe|prevKey|nextKey|ease|clearKeys|angle|color|filter|filterK|lutLoad|lutRemove|lutK|colorReset)$/.test(k)
+      || /^ed\.(trans|pos|ease|filter|adj)\.(?!none)/.test(k));
     keys.push('home.pick', 'home.popular', 'q.addMore', 'q.settings', 'q.hide', 'q.convertAll', 'q.convertOne', 'q.allTo', 'cancelAll', 'clearDone', 'save', 'show', 'out.pick', 'out.reset', 'presets',
       'archive.list', 'archive.extract', 'office.get', 'office.recheck', 'preview10', 'preview', 'before');
     for (const k of keys) assert.ok(text.includes(d[k]), `${lang}: нет «${d[k]}» (${k})`);

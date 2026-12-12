@@ -244,9 +244,12 @@ test('разрез клипа: каждый момент шкалы показы
     p = T.setSpeed(p, id, pick(r, [0.5, 1, 2, 3]));
     if (r() < 0.5) p = K.setFx(p, 'video', id, { reverse: true });
     const len = T.videoDuration(p);
-    const q = T.splitAt(p, 0.2 + r() * (len - 0.4));
-    if (q === p) continue;
+    const cut = 0.2 + r() * (len - 0.4);
+    const q = T.splitAt(p, cut);
+    // отметка далеко от краёв - разрез обязан получиться, и стык половин - под отметкой
+    assert.notEqual(q, p, 'разрез не отказан');
     assert.equal(q.video.length, 2);
+    assert.ok(Math.abs(T.layout(q)[0].end - cut) < 0.002, `стык ${T.layout(q)[0].end} != ${cut}`);
     for (let j = 0; j < 40; j++) {
       const t = (len * j) / 40;
       // разрез округляет место до 0,001 с исходника - кадр тот же с этой точностью
