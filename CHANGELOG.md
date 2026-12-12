@@ -4,6 +4,12 @@
 
 First version, written in one go in the cloud; waits for Alexey's check on a real computer.
 
+- 12.12 (П-596, Alexey's "download it" to В-22): photo editor offline AI in the desktop app - background cut-out with
+  U²-Net (u2netp fast by default, u2net precise; onnxruntime-node) and AI ×2 upscale (Real-ESRGAN x4plus,
+  realesrgan-ncnn-vulkan); the models download on first use from the official releases with progress and Cancel,
+  size and SHA-256 checked, nothing left behind on a failure; without internet - a clear message and the simple cut.
+- 12.12 (П-677): converter queue is a visible panel aligned with the drop area; header at 761-1040 px puts the tabs
+  on their own row (language and "?" no longer fall to a second row), phone tabs 2x2; crop and trim numbers in a row.
 - 12.12 (П-596): offline AI in the video editor - subtitles from speech with whisper.cpp in the desktop app (path setting,
   clear message when it is missing), cut pauses by loudness (also in the browser) and filler words, edit by text
   (cut a phrase from the transcript), SRT save and open; the speech moves with cuts and shows when it is stale.
