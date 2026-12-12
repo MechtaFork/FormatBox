@@ -247,7 +247,18 @@ button:disabled { opacity: 0.62; }
 .ed-empty-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .ed-empty-acts button:not(.primary) { background: rgba(255, 255, 255, 0.1); color: #f4f4f8; border-color: rgba(255, 255, 255, 0.28); }
 .ed-empty .ed-recent .ed-recent-item { color: #f4f4f8; }
-@media (max-width: 760px) { .ed-fmts { gap: 6px; } .ed-empty .ed-fmt { width: 76px; grid-template-rows: 30px auto; } .ed-fmt small { display: none; } .ed-fmt i { height: 26px; } .ed-fmt[data-aspect="16:9"] i { width: 44px; } .ed-empty .ed-keys-hint { display: none; } }
+/* телефон: экран просмотра низкий - заголовок, четыре формата в один ряд, без подсказок и кнопок (они есть на панели) */
+@media (max-width: 760px) {
+  .ed-empty { gap: 6px; padding: 8px; justify-content: center; }
+  .ed-empty > b { font-size: 13px; }
+  .ed-empty > .dim, .ed-empty .ed-keys-hint, .ed-empty-acts, .ed-empty .ed-recent { display: none; }
+  .ed-fmts { gap: 6px; flex-wrap: nowrap; margin: 2px 0 0; }
+  .ed-empty .ed-fmt { width: 64px; padding: 6px 4px; grid-template-rows: 24px auto; gap: 2px; }
+  .ed-fmt small { display: none; }
+  .ed-fmt i { height: 22px; }
+  .ed-fmt[data-aspect="16:9"] i { width: 38px; }
+  .ed-fmt b { font-size: 12px; }
+}
 
 /* ── пустой фоторедактор: картинка режима, главное действие и что умеет каждая вкладка ── */
 .ph-empty .mode-art { width: 240px; height: 120px; flex: none; margin-bottom: 4px; }
