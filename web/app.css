@@ -712,3 +712,21 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 @media (max-width: 520px) { .kind-grid { grid-template-columns: 1fr; } }
 /* настройки файла: подсказка «без предела» / «no limit» целиком (12.12 обрезалась на 92 px) */
 #opt-maxMb { width: 118px; }
+
+/* UI/UX П-677, заход 3: очередь и настройки конвертера, шапка в среднем и узком окне */
+/* шапка 761-1040: вкладки вторым рядом во всю ширину - иначе язык и «?» падали на второй ряд слева (900 px) */
+@media (max-width: 1040px) {
+  .tabs { order: 5; width: 100%; }
+  .tabs button { flex: 1; }
+}
+/* телефон: четыре вкладки двумя рядами по две - в один ряд «Инструменты» вылезали за край (380 px) */
+@media (max-width: 480px) {
+  .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* «Обрезать края» и «Обрезка по времени»: короткие числа в ряд, подпись над полем (было столбиком через всю ширину) */
+.group.g-crop > .row, .group.g-trim > .row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.group.g-trim > .row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 480px) { .group.g-crop > .row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.job-settings .group.g-crop .field, .job-settings .group.g-trim .field { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; min-height: 0; }
+.job-settings .group.g-crop .field > label, .job-settings .group.g-trim .field > label { min-width: 0; color: var(--text-dim); font-size: 13px; }
+.group.g-crop input, .group.g-trim input { width: 100%; min-width: 0; }

@@ -215,7 +215,8 @@ export function renderPanel(root, jobs, ctx) {
   for (const [g, rows] of groups) {
     if (!g) { root.append(...rows); continue; }
     // группа - карточкой с заголовком (не системная рамка fieldset)
-    const fs = el('div', { class: 'group', role: 'group', 'aria-label': t(g) }, el('h4', { text: t(g) }));
+    // класс по имени группы (g-crop, g-trim...) - короткие числа рядом, а не столбиком через всю ширину
+    const fs = el('div', { class: `group g-${g.split('.').pop()}`, role: 'group', 'aria-label': t(g) }, el('h4', { text: t(g) }));
     const line = el('div', { class: 'row' }, ...rows);
     fs.append(line);
     root.append(fs);
