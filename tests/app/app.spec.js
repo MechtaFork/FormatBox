@@ -229,3 +229,66 @@ test('ПК, видеоредактор: видео больше 1080p в про�
   expect(spawnSync(ff.bin, ['-hide_banner', '-i', out], { encoding: 'utf8' }).stderr).toMatch(/1280x720/);
   await app.close();
 });
+
+// Этап 12 (ИИ офлайн): настоящий whisper.cpp (FORMATBOX_WHISPER или whisper-cli в PATH) и модель ggml-base.bin
+const { findWhisper, listModels, modelDirs } = await import('../../electron/backend/whisper.js');
+const WH = await findWhisper();
+const BASE = listModels(modelDirs({ bin: WH?.bin })).find((m) => m.name.toLowerCase() === 'ggml-base.bin');
+
+test('ПК, ИИ офлайн: «Субтитры из речи» whisper.cpp - строки на новой дорожке, «Текст речи», «Вырезать паузы» по тишине речи; чужая модель и чужой путь не проходят', async () => {
+  test.skip(!WH || !BASE, 'whisper.cpp or ggml-base.bin not found');
+  test.setTimeout(240000);
+  const { app, page, errors } = await launch();
+  const dir = workDir('speech.mp4');
+  await page.click('#tabEditor');
+  await page.setInputFiles('#edFile', [path.join(dir, 'speech.mp4')]);
+  await page.waitForFunction(() => window.formatboxApp.editor.project.video.length === 1);
+  await page.click('#edAi');
+  await page.waitForFunction(() => document.querySelector('#editorRoot').dataset.aiReady === '1', null, { timeout: 30000 });
+  await expect(page.locator('#edInsp')).toContainText('whisper.cpp');
+  await page.locator('#edAiModel').selectOption(BASE.name);
+  await page.click('#edAiSubs');
+  await page.waitForFunction(() => document.querySelector('#editorRoot').dataset.aiSubs || document.querySelector('#editorRoot').dataset.aiError, null, { timeout: 200000 });
+  expect(await page.evaluate(() => document.querySelector('#editorRoot').dataset.aiError || '')).toBe('');
+  const p = await page.evaluate(() => window.formatboxApp.editor.project);
+  const subs = p.text.filter((x) => x.track === p.tracks.at(-1).id);
+  expect(subs.length).toBeGreaterThanOrEqual(2);
+  expect(subs.map((x) => x.text).join(' ').toLowerCase()).toMatch(/quick brown fox/);
+  expect(p.speech.lang).toBe('en');
+  await expect(page.locator('#edAiText .ed-phrase')).toHaveCount(p.speech.segs.length);
+  // паузы - из тишины, найденной при распознавании (второй раз звук не собирается)
+  const before = await page.evaluate(async () => (await import('/core/timeline.js')).videoDuration(window.formatboxApp.editor.project));
+  await page.click('#edAiCut');
+  await page.waitForFunction(() => document.querySelector('#editorRoot').dataset.aiCut, null, { timeout: 60000 });
+  const after = await page.evaluate(async () => (await import('/core/timeline.js')).videoDuration(window.formatboxApp.editor.project));
+  expect(before - after).toBeGreaterThan(3);
+  // подписи уехали вместе с речью: строка с «fox» начинается раньше
+  const fox = (q) => q.text.find((x) => /fox/i.test(x.text)).start;
+  expect(fox(await page.evaluate(() => window.formatboxApp.editor.project))).toBeLessThan(fox(p) - 2.5);
+  const evil1 = await page.evaluate(async (proj) => window.formatbox.transcribe({ id: 'e1', project: proj, sources: { video: [], overlay: [], audio: [] }, model: '../../ggml-base.bin' }), JSON.stringify({}));
+  expect(evil1.ok).toBe(false);
+  expect(evil1.error).toBe('no-model');   // модель - только по имени из своего списка, путь из окна не берётся
+  const evil2 = await page.evaluate(async () => window.formatbox.transcribe({ id: 'e2', project: '{}', sources: { video: ['C:/Windows/win.ini'], overlay: [], audio: [] }, model: 'ggml-base.bin' }));
+  expect(evil2.ok).toBe(false);
+  expect(evil2.error).toMatch(/not-allowed/);
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('ПК, ИИ офлайн без whisper.cpp: панель говорит, что программы нет, и предлагает указать её; распознавание - понятная ошибка', async () => {
+  test.setTimeout(120000);
+  const { app, page, errors } = await launch({ env: { FORMATBOX_WHISPER: path.join(os.tmpdir(), 'нет-такой', 'whisper-cli.exe') } });
+  await page.click('#tabEditor');
+  await page.setInputFiles('#edFile', [path.join(workDir('speech.mp4'), 'speech.mp4')]);
+  await page.waitForFunction(() => window.formatboxApp.editor.project.video.length === 1);
+  await page.click('#edAi');
+  await page.waitForFunction(() => document.querySelector('#editorRoot').dataset.aiReady === '0', null, { timeout: 30000 });
+  await expect(page.locator('#edInsp')).toContainText('whisper.cpp is not found');   // язык окна тестов - английский (Windows en-US)
+  await expect(page.locator('#edAiPick')).toBeVisible();
+  await expect(page.locator('#edAiSubs')).toBeDisabled();
+  const r = await page.evaluate(() => window.formatbox.transcribe({ id: 'n1', project: '{}', sources: { video: [], overlay: [], audio: [] }, model: 'ggml-base.bin' }));
+  expect(r.ok).toBe(false);
+  expect(r.error).toBe('no-whisper');
+  expect(errors).toEqual([]);
+  await app.close();
+});

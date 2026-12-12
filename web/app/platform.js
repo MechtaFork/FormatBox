@@ -114,6 +114,11 @@ function desktopPlatform(fb) {
     editExport: fb.editExport ? (payload, ctl) => call('editExport', { ...payload, outDir }, ctl) : null,
     // прокси тяжёлого видео для просмотра: путь копии и её байты
     proxy: fb.proxy ? async (input, ctl) => { const r = await call('proxy', { input }, ctl); return { ...r, bytes: await fb.read(r.path) }; } : null,
+    // этап 12: распознавание речи whisper.cpp и тишина монтажа (только ПК)
+    whisperInfo: fb.whisperInfo ? () => fb.whisperInfo() : null,
+    whisperPick: fb.whisperPick ? () => fb.whisperPick() : null,
+    transcribe: fb.transcribe ? (payload, ctl) => call('transcribe', payload, ctl) : null,
+    pauses: fb.pauses ? (payload, ctl) => call('pauses', payload, ctl) : null,
     show: (p) => fb.show(p),
     getOffice: () => fb.getOffice(),
     async recheck() { Object.assign(platform.info, await fb.recheck()); return platform.info; },

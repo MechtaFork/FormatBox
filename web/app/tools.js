@@ -4,7 +4,7 @@ import { PRESETS, applyPreset } from '../core/presets.js';
 import { KIND_COLOR } from './picker.js';
 
 const IMG = ['image/*', 'heic', 'svg'];
-const ACCEPT = { video: ['video/*', 'mkv', 'gif'], audio: ['audio/*', 'opus'], image: IMG, doc: ['pdf', 'docx', 'odt', 'rtf', 'doc', 'md', 'html', 'txt'], archive: ['zip', '7z', 'tar', 'gz', 'tgz', 'rar', 'xz', 'bz2'], mesh: ['stl', 'obj', '3mf', 'ply', 'glb'] };
+export const ACCEPT = { video: ['video/*', 'mkv', 'gif'], audio: ['audio/*', 'opus'], image: IMG, doc: ['pdf', 'docx', 'odt', 'rtf', 'doc', 'md', 'html', 'txt'], archive: ['zip', '7z', 'tar', 'gz', 'tgz', 'rar', 'xz', 'bz2'], mesh: ['stl', 'obj', '3mf', 'ply', 'glb'] };
 const to3d = (mode) => ({ kinds: ['image'], accept: IMG, apply: (j) => ({ to: 'stl', preset: undefined, opts: { ...j.opts, to3d: mode } }) });
 
 // Картинки карточек - свои, кодом (svg), цвет - вид файла
@@ -17,6 +17,8 @@ const ART = {
   stencil: '<rect x="12" y="12" width="52" height="40" rx="5" style="fill:var(--k)"/><path d="M38 18l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z" style="fill:var(--card)"/>',
   removeBg: '<rect x="12" y="12" width="52" height="40" rx="5" style="fill:var(--card)"/><path d="M12 17v5h5v-5zm10 0v5h5v-5zm10 0v5h5v-5zm10 0v5h5v-5zm10 0v5h5v-5zM17 22v5h5v-5zm10 0v5h5v-5zm10 0v5h5v-5zm10 0v5h5v-5zm10 0v5h5v-5z" style="fill:var(--k)" opacity=".25"/><circle cx="38" cy="32" r="12" style="fill:var(--k)"/>',
   watermark: '<rect x="12" y="12" width="52" height="40" rx="5" style="fill:var(--k)" opacity=".3"/><path d="M16 46l14-16 10 10 8-8 12 14" style="fill:var(--k)"/><text x="38" y="30" font-size="11" font-weight="700" text-anchor="middle" style="fill:var(--text)" opacity=".7" transform="rotate(-18 38 30)">©BOX</text>',
+  photo: '<rect x="12" y="12" width="52" height="40" rx="5" style="fill:var(--k)" opacity=".3"/><circle cx="28" cy="25" r="5" style="fill:var(--k)"/><path d="M14 50l16-14 10 8 10-10 14 16z" style="fill:var(--k)"/><path d="M50 10l3 6 6 3-6 3-3 6-3-6-6-3 6-3z" style="fill:var(--k)"/>',
+  subs: '<rect x="10" y="12" width="56" height="40" rx="5" style="fill:var(--k)" opacity=".3"/><rect x="18" y="36" width="40" height="5" rx="2.5" style="fill:var(--k)"/><rect x="24" y="44" width="28" height="4" rx="2" style="fill:var(--k)" opacity=".7"/><path d="M38 16l2.2 5 5 2.2-5 2.2L38 31l-2.2-5.6-5-2.2 5-2.2z" style="fill:var(--k)"/>',
   join: '<rect x="8" y="16" width="18" height="14" rx="3" style="fill:var(--k)"/><rect x="8" y="36" width="18" height="14" rx="3" style="fill:var(--k)" opacity=".6"/><path d="M28 23c8 0 8 10 14 10M28 43c8 0 8-10 14-10" style="stroke:var(--k)" stroke-width="3" fill="none"/><rect x="42" y="24" width="26" height="18" rx="3" style="fill:var(--k)"/><path d="M52 29v8l6-4z" style="fill:var(--card)"/>',
 };
 
@@ -38,6 +40,8 @@ export const TOOLS = [
   { id: 'watermark', section: 'media', kind: 'image', title: 'tool.watermark', line: 'tool.watermark.line', kinds: ['image'], accept: IMG, apply: (j) => ({ preset: undefined, opts: { ...j.opts, watermark: { text: 'FormatBox', opacity: 0.35 } } }) },
   { id: 'join', section: 'media', kind: 'video', domId: 'toolJoin', title: 'tool.join', line: 'tool.join.line', view: 'editor',
     onOpen: (app) => { const vids = app.jobs.filter((j) => app.selected.has(j.id) && j.kind === 'video'); if (vids.length) app.editor.addJobs(vids); } },
+  { id: 'photo', section: 'media', kind: 'image', domId: 'toolPhoto', title: 'tool.photo', line: 'tool.photo.line', view: 'photo' },
+  { id: 'subs', section: 'media', kind: 'video', domId: 'toolSubs', title: 'tool.subs', line: 'tool.subs.line', view: 'editor', onOpen: (app) => app.editor.openAi() },
   ...PRESETS.map((p) => ({
     id: `preset-${p.id}`, preset: p.id, section: 'presets', kind: p.kinds[0], title: `preset.${p.id}`, line: `preset.line.${p.id}`,
     kinds: p.kinds, accept: p.kinds.flatMap((k) => ACCEPT[k] || []), apply: (j) => applyPreset(j, p.id),
@@ -51,7 +55,9 @@ export function renderTools(root, { t, run }) {
     sec.className = 'tools-sec';
     sec.innerHTML = `<h3>${t(key)}</h3>`;
     const grid = document.createElement('div');
-    grid.className = `tool-grid${section === 'presets' ? ' small' : ''}`;
+    // 6 карточек - два ряда по три (12.12: при 5 в ряд шестая висела одна)
+    const n = TOOLS.filter((x) => x.section === section).length;
+    grid.className = `tool-grid${section === 'presets' ? ' small' : ''}${n === 6 ? ' six' : ''}`;
     for (const tool of TOOLS.filter((x) => x.section === section)) {
       const b = document.createElement('button');
       b.type = 'button';

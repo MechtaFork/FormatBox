@@ -55,6 +55,32 @@ const RU = [
       '«Экспорт MP4» собирает видео (это может занять время) и скачивает его; на кнопке - ход в процентах, рядом ✕ «Остановить экспорт». Кнопка с ползунками слева от неё - «Настройки экспорта» (запоминаются): «Формат» - «MP4 (видео)», «WEBM (видео)», «MOV (видео)», «GIF (без звука)», «MP3 (только звук)», «WAV (только звук)», «M4A (только звук)»; «Разрешение» - «Как у проекта», 720p, 1080p, 1440p, 4K (по короткой стороне, длинная - не больше 4096); «Кадров в секунду» - от 24 до 60; «Качество» - «Высокое», «Обычное», «Меньше файл»; ниже - каким выйдет готовое видео. У GIF размер и частота с потолком (480 точек по короткой стороне, 12,5 к/с), иначе файл огромный; на кнопке тогда «Экспорт GIF». В ПК-версии экспорт идёт родным ffmpeg - в разы быстрее, 4K60 без ожидания; готовое кладётся рядом с первым клипом («имя-edit.mp4») или в выбранную папку, чужой файл не перетирается. Видео больше 1080p в ПК-версии в просмотре заменяется лёгкой копией 540p (она делается один раз и хранится в кэше программы) - перемотка плавная, а экспорт всё равно из исходника. Просмотр - кнопкой ▶ или пробелом, ползунок и стрелки двигают время.',
     ] },
   ] },
+  { id: 'photo', title: 'Фоторедактор', text: [
+    'Вкладка «Фоторедактор» (или карточка на стартовом экране): одно фото - кадр, цвет, ретушь, слои - и готовый JPG, PNG или WEBP. Исходник не меняется, готовое - новый файл «имя-photo.jpg».',
+    { list: [
+      '«+ Фото» или перетащите фото в окно. Внизу - имя и итоговый размер; «Сбросить всё» возвращает фото как было (Ctrl+Z отменит и это).',
+      '«Кадр»: «Пропорция» («Свободная», «Как у фото», 1:1, 4:5, 3:2, 4:3, 16:9, 9:16) - рамка во всё фото; углы, стороны и саму рамку можно тянуть мышью. «Выпрямить, °» поворачивает до 45° без пустых углов. «↺ Повернуть», «↻ Повернуть», «Отразить ↔», «Отразить ↕», «Сбросить кадр».',
+      '«Цвет»: «Фильтр» (те же 12 наборов, что в видеоредакторе) и «Сила фильтра, %», ползунки «Яркость», «Контраст», «Насыщенность», «Температура», «Оттенок», «Тени», «Света»; «Кривая» - «Тени (чёрная точка)», «Середина», «Света (белая точка)»; «LUT (.cube)…», «Сбросить цвет».',
+      '«Ретушь»: «Точечное восстановление» - включите и щёлкайте по пятнам: круг («Размер круга») заполнится тем, что вокруг; «Убрать точки». «Резкость», «Шумоподавление» (края остаются чёткими), «Размытие фона», «Виньетка», «Зерно». «Убрать фон» делает фон прозрачным - фон ищется по цвету краёв кадра, так что это для однотонного фона (настоящий ИИ-вырез - в планах ПК-версии).',
+      '«Слои»: «+ Текст», «+ Стикер», «+ Фигура» («Прямоугольник», «Овал», «Линия», «Стрелка») и «Рисовать» (кисть, каждый штрих - свой слой). Слой тянется мышью прямо на фото, колёсико - крупнее или мельче, Delete - убрать; в списке - «Выше», «Ниже», «Убрать слой»; у слоя - цвет, «Непрозрачность, %», «Наклон, °», у текста - шрифт, «Жирный», «Курсив», «Обводка», «Фон».',
+      'Кнопка с половинкой (рядом с ↶ ↷) - «Сравнить с исходником»: пока держите её, видно фото без правок.',
+      '«Экспорт»: «Формат» JPG, PNG или WEBP, «Качество» (не у PNG), «Размер» - «Как есть», «Увеличить ×2» (плавное увеличение, не ИИ) или длинная сторона 4096…800. В JPG нет прозрачности - убранный фон станет белым. Кнопка «Экспорт JPG» сохраняет файл (браузер - скачивает, ПК - кладёт рядом с фото).',
+      '«Пачка…»: те же правки (цвет, кадр, поворот, эффекты, слои; без точек восстановления) применяются к нескольким фото - каждое сохраняется так же, как одно. Пропорция кадра держится на фото любого размера.',
+      'Клавиши: Ctrl+Z / Ctrl+Y - отменить / повторить (без предела), Delete - убрать выбранный слой, Esc - снять выбор и инструмент.',
+    ] },
+  ] },
+  { id: 'ai', title: 'ИИ офлайн', text: [
+    'Кнопка «ИИ» в панели редактора открывает «ИИ офлайн» справа (вместо «Свойств»). Всё считается на этом компьютере, без интернета: видео и звук никуда не уходят.',
+    { list: [
+      '«Субтитры из речи» (в программе для ПК): FormatBox собирает звук всего монтажа и отдаёт его бесплатной программе whisper.cpp. Готовые строки встают на новую дорожку подписей со стилем «Субтитры» - их можно править, как любую подпись. Ход - на кнопке, рядом «Остановить».',
+      'whisper.cpp не входит в FormatBox. Если его нет, панель пишет об этом: скачайте whisper-bin-x64.zip со страницы выпусков whisper.cpp на GitHub, распакуйте и нажмите «Указать whisper-cli…». Путь запоминается.',
+      '«Модель» - файл ggml-*.bin: FormatBox ищет их в папке .cache\\whisper в профиле и рядом с whisper-cli. base - быстрее, large-v3-turbo - точнее, но медленнее. «Язык речи» - «Определить» или язык из списка.',
+      '«Вырезать паузы»: тихие куски дольше выбранного («Паузы длиннее» 0,4-1,5 с) вырезаются со сдвигом, по краям остаётся 0,15 с воздуха. Тишина ищется по громкости звука, поэтому работает и в браузере; под громкой музыкой пауз не слышно.',
+      '«Эээ», «ммм» - после «Субтитры из речи» вырезаются и слова-паразиты (э, эм, ммм, хм, uh, um). Время отдельных слов у whisper примерное - проверьте результат; Ctrl+Z возвращает всё одной правкой.',
+      '«Текст речи» - монтаж по тексту: щелчок по фразе переводит отметку к ней, ✕ «Вырезать фразу» убирает этот кусок из видео (звук, подписи и всё после него сдвигаются). Если клипы двигали после распознавания, панель просит распознать заново.',
+      '«Сохранить SRT» кладёт все подписи файлом .srt (для YouTube и плееров); «Открыть SRT» добавляет строки из .srt на новую дорожку подписей.',
+    ] },
+  ] },
   { id: 'presets', title: 'Готовые наборы', text: [
     'Наборы видны, когда выбраны файлы одного вида. Набор ставит формат и настройки - их можно поправить в панели.',
     { list: [
@@ -214,6 +240,32 @@ const EN = [
       '«Frame»: 16:9 (usual video), 9:16 (vertical, for phones), 1:1 (square). The picture fits whole, with black bars at the sides.',
       '«Undo» and «Redo» (Ctrl+Z, Ctrl+Y) - any change. «Save» writes a .fbproj project file (without the videos), «Open» brings it back - then add the same files and the clips find them by name.',
       '«Export MP4» builds the video (it may take a while) and downloads it; the button shows the progress, next to it ✕ «Stop export». The slider button left of it is «Export settings» (remembered): «Format» - «MP4 (video)», «WEBM (video)», «MOV (video)», «GIF (no sound)», «MP3 (sound only)», «WAV (sound only)», «M4A (sound only)»; «Resolution» - «As the project», 720p, 1080p, 1440p, 4K (by the short side, the long side at most 4096); «Frames per second» - 24 to 60; «Quality» - «High», «Normal», «Smaller file»; below - what the finished video will be. GIF size and rate are capped (480 points on the short side, 12.5 fps), otherwise the file is huge; the button then says «Export GIF». The desktop version exports with native ffmpeg - many times faster, 4K60 without the wait; the result goes next to the first clip («name-edit.mp4») or into the chosen folder, never over another file. In the desktop version, video above 1080p is previewed from a light 540p copy (made once, kept in the program cache) - seeking is smooth, and the export still comes from the original. Preview - the ▶ button or Space; the slider and arrow keys move the time.',
+    ] },
+  ] },
+  { id: 'photo', title: 'Photo editor', text: [
+    'The Photo editor tab (or its card on the start screen): one photo - crop, color, retouch, layers - and a finished JPG, PNG or WEBP. The original never changes; the result is a new file name-photo.jpg.',
+    { list: [
+      '+ Photo or drop a photo into the window. The name and final size are shown below; Reset all brings the photo back (Ctrl+Z undoes even that).',
+      'Crop: Ratio (Free, As the photo, 1:1, 4:5, 3:2, 4:3, 16:9, 9:16) - the frame over the photo; drag its corners, sides or the frame itself. Straighten, ° rotates up to 45° without empty corners. ↺ Rotate, ↻ Rotate, Flip ↔, Flip ↕, Reset crop.',
+      'Color: Filter (the same 12 looks as in the video editor) and Filter strength, %, sliders Brightness, Contrast, Saturation, Temperature, Tint, Shadows, Highlights; Curve - Shadows (black point), Midtones, Highlights (white point); LUT (.cube)…, Reset color.',
+      'Retouch: Spot heal - turn it on and click spots: the circle (Circle size) fills with what is around; Remove spots. Sharpen, Noise reduction (edges stay crisp), Background blur, Vignette, Grain. Remove background makes the background transparent - it is found by the color of the frame edges, so it is for a plain background (real AI cut-out is planned for the desktop app).',
+      'Layers: + Text, + Sticker, + Shape (Rectangle, Oval, Line, Arrow) and Draw (brush, each stroke is its own layer). Drag a layer right on the photo, wheel - bigger or smaller, Delete - remove; the list has Up, Down, Remove layer; a layer has color, Opacity, %, Tilt, °; text also has font, Bold, Italic, Outline, Background.',
+      'The half-filled button (next to ↶ ↷) is Compare with the original: while you hold it, the photo is shown without edits.',
+      'Export: Format JPG, PNG or WEBP, Quality (not for PNG), Size - As is, Upscale ×2 (smooth enlargement, not AI) or a long side of 4096…800. JPG has no transparency - a removed background turns white. The Export JPG button saves the file (the browser downloads it, the desktop app puts it next to the photo).',
+      'Batch…: the same edits (color, crop, rotation, effects, layers; not the heal spots) go to several photos - each one is saved like a single photo. The crop ratio holds on photos of any size.',
+      'Keys: Ctrl+Z / Ctrl+Y - undo / redo (unlimited), Delete - remove the selected layer, Esc - drop the selection and the tool.',
+    ] },
+  ] },
+  { id: 'ai', title: 'Offline AI', text: [
+    'The AI button in the editor bar opens Offline AI on the right (in place of Properties). Everything runs on this computer, offline: video and sound go nowhere.',
+    { list: [
+      'Subtitles from speech (desktop app): FormatBox renders the sound of the whole edit and passes it to the free whisper.cpp. The lines land on a new caption track with the Subtitles style - edit them like any caption. Progress is on the button, with Stop next to it.',
+      'whisper.cpp is not part of FormatBox. If it is missing, the panel says so: download whisper-bin-x64.zip from the whisper.cpp releases page on GitHub, unpack it and press Choose whisper-cli…. The path is remembered.',
+      'Model is a ggml-*.bin file: FormatBox looks in .cache\\whisper in your profile and next to whisper-cli. base is faster, large-v3-turbo is more accurate but slower. Speech language: Detect or a language from the list.',
+      'Cut pauses: quiet parts longer than the chosen length (Pauses longer than 0.4-1.5 s) are cut with a ripple, keeping 0.15 s of air at each edge. Silence is found by loudness, so it also works in the browser; pauses under loud music are not heard.',
+      'Filler words (um, uh) - after Subtitles from speech, fillers (uh, um, er, hmm, э, ммм) are cut too. Word timing from whisper is approximate - check the result; Ctrl+Z brings everything back in one step.',
+      'Speech text - edit by text: click a phrase to move the playhead there, ✕ Cut the phrase removes that part of the video (sound, captions and everything after it shift). If clips were moved after recognition, the panel asks to recognize again.',
+      'Save SRT saves all captions as an .srt file (for YouTube and players); Open SRT adds lines from an .srt file on a new caption track.',
     ] },
   ] },
   { id: 'presets', title: 'Presets', text: [

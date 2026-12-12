@@ -1,5 +1,5 @@
 // Видеоредактор, этап 10 (экспорт) - законы окна: окно настроек над кнопкой, выбор запоминается, на кнопке формат;
-// в браузере (ffmpeg.wasm) WEBM 720p, GIF и MP3 собираются с нужным размером и длиной; «Остановить экспорт» -
+// в браузере (ffmpeg.wasm) WEBM 1080p, GIF и MP3 собираются с нужным размером и длиной; «Остановить экспорт» -
 // без файла, кнопка снова «Экспорт», следующий экспорт собирается
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
@@ -53,11 +53,12 @@ test('настройки экспорта: окно над кнопкой; WEBM,
   expect(errors).toEqual([]);
 });
 
-test('экспорт в браузере: WEBM 720p, GIF и MP3 собираются - размер и длина те, что обещаны', async ({ page }) => {
+test('экспорт в браузере: WEBM 1080p, GIF и MP3 собираются - размер и длина те, что обещаны', async ({ page }) => {
   test.setTimeout(400000);
   await load(page);
   for (const [o, kind, check] of [
-    [{ edExportFormat: 'webm', edExportRes: 720 }, 'video', (m) => { expect([m.w, m.h]).toEqual([1280, 720]); expect(Math.abs(m.d - 3)).toBeLessThan(0.3); }],
+    // 1080p - не размер проекта (1280×720): закон видит, что «Разрешение» дошло до сборки
+    [{ edExportFormat: 'webm', edExportRes: 1080 }, 'video', (m) => { expect([m.w, m.h]).toEqual([1920, 1080]); expect(Math.abs(m.d - 3)).toBeLessThan(0.3); }],
     [{ edExportFormat: 'gif' }, 'img', (m) => expect([m.w, m.h]).toEqual([854, 480])],
     [{ edExportFormat: 'mp3' }, 'audio', (m) => expect(Math.abs(m.d - 3)).toBeLessThan(0.3)],
   ]) {
@@ -79,6 +80,8 @@ test('«Остановить экспорт»: файла нет, сообщен
   await page.click('#edExport');
   await expect(page.locator('#edExportCancel')).toBeVisible();
   await expect(page.locator('#edExportOpts')).toBeHidden();
+  // остановка, когда ffmpeg уже считает (есть ход): остановить должен сам ffmpeg, не только проверка до запуска
+  await page.waitForFunction(() => Number(document.querySelector('#editorRoot').dataset.exportProgress) > 0, null, { timeout: 120000 });
   await page.click('#edExportCancel');
   await expect(page.locator('#toast')).toHaveText('Экспорт остановлен', { timeout: 30000 });
   await expect(page.locator('#edExport')).toHaveText('Экспорт MP4');

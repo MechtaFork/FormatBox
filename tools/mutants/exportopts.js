@@ -20,7 +20,7 @@ export default [
   { name: 'ee: source count unchecked', file: 'electron/backend/editexport.js', from: "  if (sources.video.length !== p0.video.length ||", to: '  if (false ||', test: 'tests/core/editexport.test.js' },
   { name: 'ee: audio not probed', file: 'electron/backend/editexport.js', from: "(c.kind === 'video' ? { ...c, hasAudio: await hasA(sources.video[k]) } : c)", to: '(c)', test: 'tests/core/editexport.test.js' },
   { name: 'ee: options ignored', file: 'electron/backend/editexport.js', from: '{ output, ...o });', to: '{ output });', test: 'tests/core/editexport.test.js' },
-  { name: 'ee: name without tag', file: 'electron/backend/editexport.js', from: "saveResult(path.join(tmp, output), out.source, ext, out.dir, 'edit');", to: "saveResult(path.join(tmp, output), out.source, ext, out.dir, '');", test: 'tests/core/editexport.test.js' },
+  { name: 'ee: name without tag', file: 'electron/backend/editexport.js', from: "saveResult(r.file, out.source, r.ext, out.dir, 'edit');", to: "saveResult(r.file, out.source, r.ext, out.dir, '');", test: 'tests/core/editexport.test.js' },
   { name: 'ee: temp left behind', file: 'electron/backend/editexport.js', from: '    fs.rmSync(tmp, { recursive: true, force: true });', to: '', test: 'tests/core/editexport.test.js' },
 ];
 
@@ -29,7 +29,7 @@ const app = 'tests/web/export.spec.js';
 export const windowMutants = [
   { name: 'eo win: label always MP4', file: E, from: "const exportLabel = () => `${t('ed.export')} ${exportOpts.format.toUpperCase()}`;", to: "const exportLabel = () => `${t('ed.export')} MP4`;", app, grep: 'настройки экспорта' },
   { name: 'eo win: options not remembered', file: E, from: "    try { localStorage.setItem('fb.exportOpts', JSON.stringify(exportOpts)); } catch { /* приватный режим */ }", to: '', app, grep: 'настройки экспорта' },
-  { name: 'eo win: export ignores options', file: E, from: "      const plan = exportPlan(q, names, { output: `edit.${ext}`, ...exportOpts });", to: "      const plan = exportPlan(q, names, { output: `edit.${ext}`, format: exportOpts.format });", app, grep: 'WEBM 720p' },
+  { name: 'eo win: export ignores options', file: E, from: "    const plan = exportPlan(q, names, { output: `edit.${ext}`, ...opts });", to: "    const plan = exportPlan(q, names, { output: `edit.${ext}`, format: opts.format });", app, grep: 'WEBM 1080p' },
   { name: 'eo win: cancel does nothing', file: E, from: "  $('#edExportCancel').addEventListener('click', () => exportCtl?.abort());", to: '', app, grep: 'Остановить' },
   { name: 'eo win: cancel not passed', file: E, from: '`edit.${ext}`, { signal,', to: '`edit.${ext}`, {', app, grep: 'Остановить' },
 ];

@@ -28,10 +28,27 @@ test('прокси: 2560x1440 -> 960x540 той же длины; повтор - 
     const st = fs.statSync(src);
     fs.utimesSync(src, st.atime, new Date(st.mtimeMs + 5000));
     assert.notEqual(proxyName(src, fs.statSync(src)), path.basename(r1.path));
+    // остановка, когда ffmpeg уже пишет копию (длинное видео): под готовым именем ничего нет, недоделка убрана
+    const long = path.join(dir, 'long.mp4');
+    assert.equal(spawnSync(ff.bin, ['-hide_banner', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=2560x1440:d=20:r=25', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '40', long]).status, 0);
+    const name = path.join(cache, proxyName(long, fs.statSync(long)));
+    // второй запрос того же файла, пока копия пишется, ждёт готовую (а не берёт недоделку под готовым именем)
+    const a1 = makeProxy(ff.bin, long, cache);
+    for (let t1 = Date.now(); !fs.existsSync(name) && !fs.existsSync(`${name}.part`) && Date.now() - t1 < 20000;) await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 150));
+    const b1 = await makeProxy(ff.bin, long, cache);
+    assert.ok(!fs.existsSync(`${name}.part`), 'второй получил копию, когда она готова');
+    assert.match(spawnSync(ff.bin, ['-hide_banner', '-i', b1.path], { encoding: 'utf8' }).stderr, /Duration: 00:00:(19\.9|20\.0)/);
+    assert.equal((await a1).cached, false);
+    fs.rmSync(name);
     const ctl = new AbortController();
-    const p3 = makeProxy(ff.bin, src, cache, { signal: ctl.signal });
-    setTimeout(() => ctl.abort(), 30);
+    const p3 = makeProxy(ff.bin, long, cache, { signal: ctl.signal });
+    const t0 = Date.now();
+    while (!fs.existsSync(name) && !fs.existsSync(`${name}.part`) && Date.now() - t0 < 20000) await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 150));
+    ctl.abort();
     await assert.rejects(p3, /canceled/);
-    assert.ok(!fs.existsSync(path.join(cache, proxyName(src, fs.statSync(src)))), 'остановленная копия не выдаёт себя за готовую');
+    assert.ok(!fs.existsSync(name), 'остановленная копия не выдаёт себя за готовую');
+    assert.ok(!fs.existsSync(`${name}.part`), 'недоделанная копия убрана');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

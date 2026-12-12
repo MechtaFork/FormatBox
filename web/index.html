@@ -47,6 +47,7 @@
     <div class="modes">
       <button type="button" id="menuStart" class="mode" data-mode="convert"><span class="mode-ic" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 30 30"><path d="M5 10h17l-4-4M25 20H8l4 4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b data-i18n="mode.convert"></b><small data-i18n="mode.convert.line"></small></button>
       <button type="button" id="menuEditor" class="mode" data-mode="editor"><span class="mode-ic" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 30 30"><rect x="3" y="6" width="24" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12.5 11v8l6.5-4z" fill="currentColor"/><path d="M3 11h3M3 19h3M24 11h3M24 19h3" stroke="currentColor" stroke-width="2"/></svg></span><b data-i18n="mode.editor"></b><small data-i18n="mode.editor.line"></small></button>
+      <button type="button" id="menuPhoto" class="mode" data-mode="photo"><span class="mode-ic" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 30 30"><rect x="3" y="6" width="24" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="11" cy="12.5" r="2.4" fill="currentColor"/><path d="M5 22l7-6 4 3.5 4-4.5 6 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg></span><b data-i18n="mode.photo"></b><small data-i18n="mode.photo.line"></small></button>
       <button type="button" id="menuTools" class="mode" data-mode="tools"><span class="mode-ic" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 30 30"><path d="M15 3l10 5.5v13L15 27 5 21.5v-13z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M5 8.5L15 14l10-5.5M15 14v13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg></span><b data-i18n="mode.tools"></b><small data-i18n="mode.tools.line"></small></button>
     </div>
   </div>
@@ -57,6 +58,7 @@
   <nav class="tabs" role="tablist">
     <button type="button" role="tab" id="tabConvert" data-view="convert" data-i18n="nav.convert"></button>
     <button type="button" role="tab" id="tabEditor" data-view="editor" data-i18n="nav.editor"></button>
+    <button type="button" role="tab" id="tabPhoto" data-view="photo" data-i18n="nav.photo"></button>
     <button type="button" role="tab" id="toolsBtn" data-view="tools" data-i18n="nav.tools"></button>
   </nav>
   <input id="fileInput" type="file" multiple hidden>
@@ -76,6 +78,7 @@
     <button type="button" id="addFiles" class="primary" data-i18n="home.pick"></button>
     <div class="convert-line drop-line"><span data-i18n="home.convert"></span> <span class="slot" id="dropFromSlot"></span> <span class="nowrap"><span data-i18n="home.into"></span> <span class="slot" id="dropToSlot"></span></span></div>
   </section>
+  <section class="convert-home" id="convertHome"><h2 data-i18n="home.what"></h2><div class="kind-grid" id="kindGrid"></div><div class="home-pop"><span class="dim" data-i18n="home.popular"></span><div id="popular2" class="chips"></div></div><p class="home-private dim"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 2.5 3.8v3.7c0 3.2 2.3 6 5.5 7 3.2-1 5.5-3.8 5.5-7V3.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m5.6 8 1.7 1.7 3.2-3.4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span data-i18n="home.private"></span></p></section>
   <section class="queue surface" id="queueBox">
     <div class="q-head"><h2 data-i18n="q.title"></h2><span id="qCount" class="dim"></span><span class="grow"></span><span class="dim q-allto" data-i18n="q.allTo"></span><span class="slot" id="allToSlot"></span></div>
     <ul id="queue"></ul>
@@ -94,6 +97,7 @@
 
 <main id="viewTools" class="view" hidden><div id="toolsPage" class="tools-page"></div></main>
 <main id="viewEditor" class="view" hidden><div id="editorRoot" class="editor"></div></main>
+<main id="viewPhoto" class="view" hidden><div id="photoRoot" class="photo"></div></main>
 
 <dialog id="text3dDlg" class="glass form-dlg">
   <form method="dialog">

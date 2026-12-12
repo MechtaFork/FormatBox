@@ -9,9 +9,10 @@ import { renderPanel } from './panel.js';
 import { createMenuScene } from './menu.js';
 import { renderHelp } from './help.js';
 import { openFormatPicker, formatButton, enhanceSelect, enhanceAll, syncSelect, closePopups, KIND_COLOR } from './picker.js';
-import { allTargets, allSources, targetFor, popularPairs } from '../core/catalog.js';
-import { renderTools } from './tools.js';
+import { allTargets, allSources, targetFor, popularPairs, kindsOverview } from '../core/catalog.js';
+import { renderTools, ACCEPT as KIND_ACCEPT } from './tools.js';
 import { createEditor } from './editor.js';
+import { createPhoto } from './photo.js';
 
 const $ = (sel) => document.querySelector(sel);
 const THEMES = ['glass', 'formal', 'light', 'night', 'warm'];
@@ -51,6 +52,7 @@ function applyI18n() {
   renderPopular();
   renderTools($('#toolsPage'), toolCtx());
   app.editor?.relabel();
+  app.photo?.relabel();
   renderAll();
   app.menu?.relayout();
 }
@@ -161,6 +163,7 @@ function renderQueue() {
   const has = app.jobs.length > 0;
   $('#queueEmpty').hidden = has;
   $('#queueBox').hidden = !has;
+  $('#convertHome').hidden = has;
   $('#drop').classList.toggle('small', has);
   $('#drop .drop-text').textContent = t(has ? 'q.dropMore' : 'home.drop');
   $('#addFiles').textContent = t(has ? 'q.addMore' : 'home.pick');
@@ -424,15 +427,37 @@ function setFileAccept(tool) {
 }
 
 function renderPopular() {
-  const box = $('#popular');
-  box.innerHTML = '';
-  for (const [a, b] of popularPairs({ desktop: app.platform.desktop })) {
-    const c = document.createElement('button');
-    c.type = 'button';
-    c.textContent = `${a.toUpperCase()} → ${b.toUpperCase()}`;
-    c.dataset.from = a; c.dataset.to = b;
-    c.addEventListener('click', () => { app.wanted = { from: a, to: b }; renderWanted(); setFileAccept(); pickFiles(); });
-    box.append(c);
+  // те же частые превращения - на стартовом экране и в пустом конвертере
+  for (const id of ['#popular', '#popular2']) {
+    const box = $(id);
+    box.innerHTML = '';
+    for (const [a, b] of popularPairs({ desktop: app.platform.desktop })) {
+      const c = document.createElement('button');
+      c.type = 'button';
+      c.textContent = `${a.toUpperCase()} → ${b.toUpperCase()}`;
+      c.dataset.from = a; c.dataset.to = b;
+      c.addEventListener('click', () => { app.wanted = { from: a, to: b }; renderWanted(); setFileAccept(); pickFiles(); });
+      box.append(c);
+    }
+  }
+  renderKinds();
+}
+
+// Пустой конвертер (UI/UX П-677): виды файлов карточками - что умеет, какие форматы; щелчок - выбор файлов этого вида
+function renderKinds() {
+  const grid = $('#kindGrid');
+  grid.innerHTML = '';
+  for (const k of kindsOverview()) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'kind-card surface';
+    b.dataset.kind = k.kind;
+    b.style.setProperty('--k', KIND_COLOR[k.kind]);
+    b.setAttribute('aria-label', t('home.pickKind', { kind: t(`kind.${k.kind}`) }));
+    const fm = k.shown.map((x) => `<span class="fmt-chip">${x.toUpperCase()}</span>`).join('') + (k.more ? `<span class="fmt-more dim">${t('home.more', { n: k.more })}</span>` : '');
+    b.innerHTML = `<span class="kind-dot" aria-hidden="true"></span><b>${t(`kind.${k.kind}`)}</b><small>${t(`home.kindLine.${k.kind}`)}</small><span class="kind-fmts">${fm}</span>`;
+    b.addEventListener('click', () => { setFileAccept({ accept: KIND_ACCEPT[k.kind] }); pickFiles(); });
+    grid.append(b);
   }
 }
 
@@ -444,10 +469,11 @@ async function pickFiles() {
 export function setView(v) {
   closePopups();
   app.view = v;
-  for (const [name, id] of [['convert', '#viewConvert'], ['editor', '#viewEditor'], ['tools', '#viewTools']]) $(id).hidden = name !== v;
+  for (const [name, id] of [['convert', '#viewConvert'], ['editor', '#viewEditor'], ['photo', '#viewPhoto'], ['tools', '#viewTools']]) $(id).hidden = name !== v;
   for (const b of document.querySelectorAll('.tabs [data-view]')) b.setAttribute('aria-selected', String(b.dataset.view === v));
   if (v === 'editor') app.editor?.show();
   else app.editor?.hide();
+  if (v === 'photo') app.photo?.show();
 }
 
 function toolCtx() {
@@ -501,6 +527,7 @@ function wire() {
   for (const b of document.querySelectorAll('.tabs [data-view]')) b.addEventListener('click', () => setView(b.dataset.view));
   $('#menuEditor').addEventListener('click', () => closeMenu('editor'));
   $('#menuTools').addEventListener('click', () => closeMenu('tools'));
+  $('#menuPhoto').addEventListener('click', () => closeMenu('photo'));
   $('#themeSel').addEventListener('change', (e) => setTheme(e.target.value));
   $('#menuTheme').addEventListener('change', (e) => setTheme(e.target.value));
   $('#langSel').addEventListener('change', (e) => setLanguage(e.target.value));
@@ -573,6 +600,7 @@ async function boot() {
   app.closeMenu = closeMenu;
   app.openHelp = openHelp;
   app.editor = createEditor($('#editorRoot'), { app, t, toast });
+  app.photo = createPhoto($('#photoRoot'), { app, t, toast });
   wire();
   applyI18n();
   app.setView = setView;

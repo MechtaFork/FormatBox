@@ -78,3 +78,12 @@ export function defaultTargetFor(ext, { desktop = false } = {}) {
   const other = list.filter((x) => x !== ext);
   return (PREF[kind] || []).find((x) => other.includes(x)) || other[0] || list[0] || null;
 }
+
+// Пустой конвертер (UI/UX П-677): что он умеет - по видам, первые SHOW форматов и сколько ещё
+export const SHOW = 6;
+export function kindsOverview() {
+  return KINDS.map((kind) => {
+    const all = Object.keys(FORMATS).filter((ext) => FORMATS[ext].kind === kind);
+    return { kind, shown: all.slice(0, SHOW), more: Math.max(0, all.length - SHOW) };
+  });
+}

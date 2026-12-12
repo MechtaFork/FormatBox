@@ -11,6 +11,7 @@ import { createGuard, checkTarget, checkTag } from './backend/guard.js';
 import { extractTo } from './backend/extract.js';
 import { editExport } from './backend/editexport.js';
 import { makeProxy } from './backend/proxy.js';
+import { findWhisper, checkWhisper, modelDirs, listModels, loadSaved, saveSaved, transcribe, analyzePauses } from './backend/whisper.js';
 import { loadState, saveState, fitToDisplays } from './backend/window-state.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -20,7 +21,7 @@ if (process.env.FORMATBOX_DOCUMENTS) app.setPath('documents', process.env.FORMAT
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
-const tools = { ffmpeg: null, soffice: null, pandoc: null };
+const tools = { ffmpeg: null, soffice: null, pandoc: null, whisper: null };
 const jobs = new Map();
 const guard = createGuard();
 let toolsReady = null;
@@ -91,6 +92,18 @@ async function withJob(id, fn) {
 const done = (res) => { if (res?.path) guard.allowResult(res.path); return res; };
 const ffmpegBin = async () => { await toolsReady; if (!tools.ffmpeg) throw new Error('no-ffmpeg'); return tools.ffmpeg.bin; };
 
+// Файлы монтажа из окна: путь - только разрешённый файл; без пути - байты (их пишет renderEdit во временную папку)
+function editSources(sources) {
+  const one = (f) => (typeof f === 'string' ? guard.file(f) : { bytes: f?.bytes, ext: f?.ext });
+  return { video: (sources?.video || []).map(one), overlay: (sources?.overlay || []).map(one), audio: (sources?.audio || []).map(one), bg: sources?.bg ? one(sources.bg) : null };
+}
+const whisperFile = () => path.join(app.getPath('userData'), 'whisper.json');
+async function whisperInfo() {
+  await toolsReady;
+  const models = listModels(modelDirs({ userData: app.getPath('userData'), bin: tools.whisper?.bin }));
+  return { whisper: tools.whisper ? { version: tools.whisper.version, name: path.basename(tools.whisper.bin) } : null, models: models.map((m) => ({ name: m.name, size: m.size })) };
+}
+
 function registerIpc() {
   ipcMain.handle('fb:info', async () => {
     await toolsReady;
@@ -134,9 +147,7 @@ function registerIpc() {
   ipcMain.handle('fb:office', (e, { id, input, from, to, outDir }) => withJob(id, async (signal) => { await toolsReady; return done(await convertOffice({ tools, input: guard.file(input), from: checkTarget(from), to: checkTarget(to), outDir: guard.outDir(outDir) }, { signal })); }));
   // видеоредактор: план строит главный процесс из проекта; пути - только разрешённые (выбранные/перетащенные) файлы
   ipcMain.handle('fb:edit-export', (e, { id, project, sources, texts, opts, outDir }) => withJob(id, async (signal) => {
-    // путь - только разрешённый файл; без пути - байты (их пишет editExport во временную папку)
-    const one = (f) => (typeof f === 'string' ? guard.file(f) : { bytes: f?.bytes, ext: f?.ext });
-    const src = { video: (sources?.video || []).map(one), overlay: (sources?.overlay || []).map(one), audio: (sources?.audio || []).map(one), bg: sources?.bg ? one(sources.bg) : null };
+    const src = editSources(sources);
     const first = [...src.video, ...src.audio, ...src.overlay].find((f) => typeof f === 'string');
     const dir = guard.outDir(outDir);
     const source = first || path.join(dir || app.getPath('documents'), 'video.mp4');
@@ -149,6 +160,23 @@ function registerIpc() {
     guard.allowFile(res.path);
     return res;
   }));
+  // этап 12, ИИ офлайн: whisper.cpp - путь настройкой, модели ggml-*.bin из обычных папок; окно шлёт ИМЯ модели
+  ipcMain.handle('fb:whisper-info', async () => whisperInfo());
+  ipcMain.handle('fb:whisper-pick', async () => {
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'whisper-cli', extensions: process.platform === 'win32' ? ['exe'] : ['*'] }] });
+    if (r.canceled || !r.filePaths[0]) return { ...(await whisperInfo()), picked: false };
+    const w = await checkWhisper(r.filePaths[0]);
+    if (!w) return { ...(await whisperInfo()), picked: false, error: 'not-whisper' };
+    try { saveSaved(whisperFile(), w.bin); } catch { /* только чтение */ }
+    tools.whisper = w;
+    return { ...(await whisperInfo()), picked: true };
+  });
+  ipcMain.handle('fb:transcribe', (e, { id, project, sources, model, lang }) => withJob(id, async (signal) => {
+    await toolsReady;
+    const models = listModels(modelDirs({ userData: app.getPath('userData'), bin: tools.whisper?.bin }));
+    return transcribe({ whisper: tools.whisper, ffBin: await ffmpegBin(), models }, { project, sources: editSources(sources) }, { model, lang }, { signal, progress: progressSender(e, id) });
+  }));
+  ipcMain.handle('fb:pauses', (e, { id, project, sources }) => withJob(id, async (signal) => analyzePauses(await ffmpegBin(), { project, sources: editSources(sources) }, { signal, progress: progressSender(e, id) })));
   ipcMain.handle('fb:cancel', (e, id) => { jobs.get(id)?.abort(); return true; });
   // без исходного файла (текст в 3D) результат кладётся в выбранную папку или в «Документы»
   ipcMain.handle('fb:save', (e, { bytes, source, name, to, outDir, tag }) => {
@@ -163,7 +191,7 @@ function registerIpc() {
 
 app.whenReady().then(() => {
   // поиск ffmpeg, LibreOffice и pandoc идёт в фоне: окно открывается сразу
-  toolsReady = Promise.all([findFfmpeg(), findOffice(), findPandoc()]).then(([f, o, p]) => { tools.ffmpeg = f; tools.soffice = o; tools.pandoc = p; });
+  toolsReady = Promise.all([findFfmpeg(), findOffice(), findPandoc(), findWhisper({ saved: loadSaved(whisperFile()) })]).then(([f, o, p, w]) => { tools.ffmpeg = f; tools.soffice = o; tools.pandoc = p; tools.whisper = w; });
   serveWeb();
   registerIpc();
   createWindow();

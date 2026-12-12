@@ -87,6 +87,9 @@ test('настоящий ffmpeg: размытие и свечение - сигм
   assert.ok(Math.abs(v - at(s, x) * (k / 100)) < 14, `glow: ${v} != ${Math.round(at(s, x) * k / 100)}`);
   assert.ok(px(g, 160, 90)[1] > 245);
   assert.ok(px(g, 5, 90)[1] < 8);
+  // у самого края полосы (сигма на 180 px - всего 1,5 px, дальше хвост тонет в допуске): копия смешана на 20 %, не целиком
+  const e0 = px(g, 180, 90)[1];
+  assert.ok(Math.abs(e0 - at(s, 180) * (k / 100)) < 10, `glow edge: ${e0} != ${Math.round(at(s, 180) * k / 100)}`);
 });
 
 test('настоящий ffmpeg: виньетка - яркость точки = cos^4 расстояния, как градиент просмотра', { skip: ff ? false : 'ffmpeg not installed' }, () => {

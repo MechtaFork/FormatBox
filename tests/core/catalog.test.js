@@ -71,3 +71,16 @@ test('закон: цель по умолчанию - доступная и не 
   assert.equal(C.defaultTargetFor('png'), 'webp');
   assert.equal(C.defaultTargetFor('xyz'), null);
 });
+
+test('пустой конвертер: каждый вид - свои форматы (не больше 6 на виду) и «ещё N» ровно до полного числа', async () => {
+  const { kindsOverview, KINDS, SHOW } = await import('../../web/core/catalog.js');
+  const { FORMATS } = await import('../../web/core/formats.js');
+  const o = kindsOverview();
+  assert.deepEqual(o.map((k) => k.kind), KINDS);
+  for (const k of o) {
+    const all = Object.keys(FORMATS).filter((x) => FORMATS[x].kind === k.kind);
+    assert.ok(k.shown.length <= SHOW && k.shown.length > 0);
+    assert.ok(k.shown.every((x) => FORMATS[x].kind === k.kind));
+    assert.equal(k.shown.length + k.more, all.length);
+  }
+});

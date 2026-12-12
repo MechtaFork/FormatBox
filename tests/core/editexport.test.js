@@ -16,6 +16,10 @@ import { findFfmpeg } from '../../electron/backend/ffmpeg.js';
 const ff = await findFfmpeg();
 test('ПК-экспорт: 720p WEBM и MP4 с подписью, стикером байтами и LUT - рядом с клипом, имена не перетираются; чужое число источников - отказ', { skip: ff ? false : 'ffmpeg not installed', timeout: 240000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-ee-'));
+  // своя временная папка процесса: соседние прогоны (другие тесты, мутанты) тоже делают fb-edit-* в общей
+  const own = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-ee-tmp-'));
+  const saved = { TEMP: process.env.TEMP, TMP: process.env.TMP };
+  process.env.TEMP = own; process.env.TMP = own;
   try {
     const clip = path.join(dir, 'clip.mp4');
     assert.equal(spawnSync(ff.bin, ['-hide_banner', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=320x240:d=1.5', '-f', 'lavfi', '-i', 'sine=d=1.5', '-shortest', '-c:v', 'libx264', '-c:a', 'aac', clip]).status, 0);
@@ -39,7 +43,20 @@ test('ПК-экспорт: 720p WEBM и MP4 с подписью, стикеро�
     assert.equal(r3.name, 'clip-edit.webm');
     assert.match(spawnSync(ff.bin, ['-hide_banner', '-i', r3.path], { encoding: 'utf8' }).stderr, /Video: vp8/);
     await assert.rejects(editExport(ff.bin, { ...job({}), sources: { video: [], overlay: [], audio: [] } }), /bad-project/);
-    const left = fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('fb-edit-') && fs.statSync(path.join(os.tmpdir(), n)).mtimeMs > Date.now() - 120000);
+    // не хватает только видео (остальное сходится) - тоже отказ
+    await assert.rejects(editExport(ff.bin, { ...job({}), sources: { ...job({}).sources, video: [] } }), /bad-project/);
+    // клип без звука, а проект (окно) думает, что звук есть: главный процесс спрашивает сам файл - экспорт собирается
+    const mute = path.join(dir, 'mute.mp4');
+    assert.equal(spawnSync(ff.bin, ['-hide_banner', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=320x240:d=1', '-c:v', 'libx264', mute]).status, 0);
+    const pm = T.addClip(T.newProject(), { src: 'm', name: 'mute.mp4', dur: 1, hasAudio: true });
+    const rm = await editExport(ff.bin, { project: T.saveProject(pm), sources: { video: [mute], overlay: [], audio: [], bg: null }, texts: [], opts: { format: 'mp4' }, out: { dir: null, source: mute } });
+    assert.equal(rm.name, 'mute-edit.mp4');
+    assert.equal(os.tmpdir(), own);
+    const left = fs.readdirSync(own).filter((n) => n.startsWith('fb-edit-'));
     assert.deepEqual(left, [], 'временные папки убраны');
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally {
+    Object.assign(process.env, saved);
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(own, { recursive: true, force: true });
+  }
 });

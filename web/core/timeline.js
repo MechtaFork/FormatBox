@@ -16,6 +16,7 @@ import { cleanSound, cleanBeats } from './audiofx.js';
 import { ASPECTS as CANVAS_ASPECTS, frameSize as canvasFrameSize, setAspect as canvasSetAspect, setBg, cleanSize } from './canvas.js';
 import { FONTS as TEXT_FONTS, cleanStyle, TEXT_STYLE, TEMPLATES } from './text.js';
 import { TRANSITIONS as TR_LIST, normalize as normTrans } from './transitions.js';
+import { cleanSpeech } from './speechdata.js';
 
 export const MIN_LEN = 0.1;            // короче клип не обрезать
 export const IMAGE_LEN = 3;            // картинка по умолчанию, с
@@ -391,6 +392,9 @@ export function loadProject(json) {
       p = { ...p, tracks: p.tracks.map((k) => (k.id === id ? { ...k, muted: Boolean(t.muted), hidden: Boolean(t.hidden), locked: Boolean(t.locked), volume: clamp(num(t.volume, 1), 0, 2) } : k)) };
     }
   }
+  // этап 12: распознанная речь (время шкалы и отпечаток раскладки - устаревшая видна по отпечатку)
+  const sp = cleanSpeech(d.speech);
+  if (sp) p = { ...p, speech: sp };
   return p;
 }
 

@@ -15,6 +15,7 @@ import * as SND from '../core/audiofx.js';
 import * as CV from '../core/canvas.js';
 import * as EO from '../core/exportopts.js';
 import * as RC from '../core/recent.js';
+import * as SP from '../core/speech.js';
 import { thumbTimes, peaks, peakSlice, waveHeight, shuttle, keyAction, removeSelection, toggleSelect } from '../core/strip.js';
 import { enhanceAll, enhanceSelect, syncSelect } from './picker.js';
 
@@ -22,7 +23,7 @@ const SNAP_PX = 8;            // магнит: допуск в пикселях 
 const THUMB_H = 46;           // высота миниатюры кадра на дорожке видео
 const WAVE_RATE = 100;        // пиков волны в секунду исходника
 
-const FONT_CSS = { sans: 'system-ui, "Segoe UI", sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: 'Consolas, "Courier New", monospace', round: '"Arial Rounded MT Bold", "Trebuchet MS", sans-serif',
+export const FONT_CSS = { sans: 'system-ui, "Segoe UI", sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: 'Consolas, "Courier New", monospace', round: '"Arial Rounded MT Bold", "Trebuchet MS", sans-serif',
   condensed: '"Arial Narrow", "Roboto Condensed", "Segoe UI Semibold", sans-serif', impact: 'Impact, "Arial Black", sans-serif', script: '"Segoe Script", "Brush Script MT", cursive', hand: '"Comic Sans MS", "Segoe Print", cursive' };
 const fmtT = (s) => { const m = Math.floor(s / 60); const r = s - m * 60; return `${m}:${r < 10 ? '0' : ''}${r.toFixed(1)}`; };
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -105,6 +106,14 @@ export function createEditor(root, { app, t, toast }) {
   // этап 10: настройки экспорта (запоминаются) и отмена идущего
   let exportOpts = (() => { try { return EO.cleanOpts(JSON.parse(localStorage.getItem('fb.exportOpts') || '{}')); } catch { return EO.cleanOpts(); } })();
   let exportCtl = null;
+  // этап 12, ИИ офлайн (панель в «Свойствах», см. ниже aiInspector)
+  let aiOpen = false;
+  let aiInfo = null;            // ПК: { whisper: { version, name } | null, models: [{ name, size }] }
+  let aiJob = null;             // { kind: 'subs' | 'cut', ctl, p }
+  const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const aiPref = { model: lsGet('fb.aiModel') || '', lang: SP.LANGS.includes(lsGet('fb.aiLang')) ? lsGet('fb.aiLang') : 'auto', pause: [0.4, 0.6, 1, 1.5].includes(+lsGet('fb.aiPause')) ? +lsGet('fb.aiPause') : SP.PAUSE_MIN, pauses: lsGet('fb.aiPauses') !== '0', fillers: lsGet('fb.aiFillers') === '1' };
+  const PAUSES = [0.4, 0.6, 1, 1.5];       // выбор «Паузы длиннее», с
+  function aiShown() { return aiOpen && !sels.length && !selTrack; }
   const media = new Map();      // ключ -> { file, url, kind, el, dur }
   let mediaSeq = 0;
   const thumbs = new Map();     // 'src@время' -> dataURL кадра (или '' пока ждёт)
@@ -134,6 +143,7 @@ export function createEditor(root, { app, t, toast }) {
       <button type="button" id="edAddMusic">+ <span data-t="ed.addMusic"></span></button>
       <button type="button" id="edAddText">+ <span data-t="ed.addText"></span></button>
       <button type="button" id="edAddSticker" aria-haspopup="true" aria-expanded="false">+ <span data-t="ed.addSticker"></span></button>
+      <button type="button" id="edAi" class="icon ed-ai-btn" aria-pressed="false" data-tt="ed.aiTip"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M6 1.5l1.2 3.3L10.5 6 7.2 7.2 6 10.5 4.8 7.2 1.5 6l3.3-1.2zM12 8.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg></button>
       <span class="sep"></span>
       <button type="button" id="edSplit" class="icon" data-tt="ed.splitTip"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="4" cy="4" r="2"/><circle cx="4" cy="12" r="2"/><path d="M5.6 5.2 14 12M5.6 10.8 14 4"/></svg></button>
       <button type="button" id="edDelete" class="icon" data-tt="ed.deleteTip"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4M6.8 6.5v5M9.2 6.5v5"/></svg></button>
@@ -168,7 +178,8 @@ export function createEditor(root, { app, t, toast }) {
     <div class="ed-exportbox" id="edExportBox" role="dialog" hidden></div>
     <div class="ed-stickers" id="edStickers" role="dialog" hidden></div>
     <input type="file" id="edProj" accept=".fbproj,.json,application/json" hidden>
-    <input type="file" id="edLutFile" accept=".cube" hidden>`;
+    <input type="file" id="edLutFile" accept=".cube" hidden>
+    <input type="file" id="edSrtFile" accept=".srt,text/plain" hidden>`;
 
   const canvas = $('#edCanvas');
   const cx = canvas.getContext('2d');
@@ -756,7 +767,7 @@ export function createEditor(root, { app, t, toast }) {
   }
 
   // свойства зависят от отметки (ключевые кадры: числа в этот момент, ромбик, переходы к ключам)
-  function seek(s) { time = Math.max(0, Math.min(T.duration(P()), s)); if (playingNow()) syncMedia(); draw(); if (primary() && !playingNow()) renderInspector(); }
+  function seek(s) { time = Math.max(0, Math.min(T.duration(P()), s)); if (playingNow()) syncMedia(); draw(); if ((primary() || aiShown()) && !playingNow()) renderInspector(); }
 
   // ---------- таймлайн ----------
   // масштаб: 1 - всё видно целиком; «+» и Ctrl+колёсико - крупнее, дорожки листаются вбок
@@ -1061,6 +1072,7 @@ export function createEditor(root, { app, t, toast }) {
     // свойства перерисовываются при каждой перемотке (ключевые кадры) - прокрутка не должна прыгать вверх
     const keep = box.scrollTop;
     requestAnimationFrame(() => { if (box.scrollTop !== keep && box.scrollHeight > keep) box.scrollTop = keep; });
+    if (aiShown()) { box.innerHTML = `<h3>${t('ed.aiTitle')}</h3>`; aiInspector(box); enhanceAll(box); return; }
     box.innerHTML = `<h3>${t('ed.inspector')}</h3>`;
     if (sels.length > 1) {
       const m = document.createElement('p'); m.className = 'ed-name'; m.textContent = t('ed.multi', { n: sels.length });
@@ -1542,6 +1554,7 @@ export function createEditor(root, { app, t, toast }) {
     $('#edExportCancel').hidden = !exporting;
     $('#edExportOpts').hidden = exporting;
     $('#edZoomOut').disabled = zoom <= 1;
+    $('#edAi').setAttribute('aria-pressed', String(aiShown()));
     renderTimeline();
     renderInspector();
     draw();
@@ -1580,50 +1593,8 @@ export function createEditor(root, { app, t, toast }) {
     try {
       // ПК: родной ffmpeg (быстро, 4K60) - главный процесс сам строит план из проекта
       if (app.platform.editExport) { await nativeExport(p, signal); return; }
-      const { ffmpegRun, ffmpegHasAudio } = await import('./ffmpeg-web.js');
-      const files = [];
-      const names = { video: [], audio: [], text: [] };
-      let q = p;
-      for (const [i, c] of p.video.entries()) {
-        const m = media.get(c.src);
-        const ext = (m.file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
-        const name = `ed${i}.${ext}`;
-        const bytes = new Uint8Array(await m.file.arrayBuffer());
-        files.push({ name, bytes });
-        names.video.push(name);
-        if (c.kind === 'video') { const has = await ffmpegHasAudio({ bytes, ext }); q = { ...q, video: q.video.map((v) => (v.id === c.id ? { ...v, hasAudio: has } : v)) }; }
-      }
-      const bgi = CV.bgOf(p);
-      if (bgi?.kind === 'image' && media.get(bgi.src)) {
-        const m = media.get(bgi.src);
-        const ext = (m.file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '');
-        files.push({ name: `bg.${ext}`, bytes: new Uint8Array(await m.file.arrayBuffer()) });
-        names.bg = `bg.${ext}`;
-      }
-      names.overlay = [];
-      for (const [i, o] of p.overlay.entries()) {
-        const m = media.get(o.src);
-        const ext = (m.file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
-        const name = `ov${i}.${ext}`;
-        const bytes = new Uint8Array(await m.file.arrayBuffer());
-        files.push({ name, bytes });
-        names.overlay.push(name);
-        if (o.kind === 'video') { const has = await ffmpegHasAudio({ bytes, ext }); q = { ...q, overlay: q.overlay.map((v) => (v.id === o.id ? { ...v, hasAudio: has } : v)) }; }
-      }
-      for (const [i, a] of p.audio.entries()) {
-        const m = media.get(a.src);
-        const ext = (m.file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
-        const name = `mu${i}.${ext}`;
-        files.push({ name, bytes: new Uint8Array(await m.file.arrayBuffer()) });
-        names.audio.push(name);
-      }
-      for (const [i, x] of p.text.entries()) { const name = `tx${i}.png`; files.push({ name, bytes: await textPng(x) }); names.text.push(name); }
-      // LUT клипов - своими файлами с силой клипа (имена знает план)
-      for (const f of COL.lutFiles(q)) files.push({ name: f.name, bytes: new TextEncoder().encode(f.text) });
       const ext = EO.extOf(exportOpts);
-      const plan = exportPlan(q, names, { output: `edit.${ext}`, ...exportOpts });
-      if (signal.aborted) throw new Error('canceled');
-      const res = await ffmpegRun(files, plan.args, `edit.${ext}`, { signal, duration: plan.duration, progress: (v) => { $('#edExport').textContent = t('ed.exporting', { p: Math.round(v * 100) }); root.dataset.exportProgress = String(v); } });
+      const res = await webRender(p, exportOpts, signal, (v) => { $('#edExport').textContent = t('ed.exporting', { p: Math.round(v * 100) }); root.dataset.exportProgress = String(v); });
       // сохранение по общему закону имён: «имя-edit.mp4»; браузер - скачивание (или выбранная папка), ПК - рядом
       // с первым клипом или в выбранной папке
       const first = p.video[0] ? media.get(p.video[0].src) : (p.audio[0] ? media.get(p.audio[0].src) : null);
@@ -1649,6 +1620,55 @@ export function createEditor(root, { app, t, toast }) {
       exportCtl = null;
       render();
     }
+  }
+
+  // Монтаж в браузере (ffmpeg.wasm): файлы клипов, картинки подписей, LUT -> байты результата. Этап 12 берёт отсюда
+  // звук монтажа (WAV) для поиска пауз.
+  async function webRender(p, opts, signal, progress) {
+    const { ffmpegRun, ffmpegHasAudio } = await import('./ffmpeg-web.js');
+    const files = [];
+    const names = { video: [], audio: [], text: [] };
+    let q = p;
+    for (const [i, c] of p.video.entries()) {
+      const m = media.get(c.src);
+      const ext = (m.file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const name = `ed${i}.${ext}`;
+      const bytes = new Uint8Array(await m.file.arrayBuffer());
+      files.push({ name, bytes });
+      names.video.push(name);
+      if (c.kind === 'video') { const has = await ffmpegHasAudio({ bytes, ext }); q = { ...q, video: q.video.map((v) => (v.id === c.id ? { ...v, hasAudio: has } : v)) }; }
+    }
+    const bgi = CV.bgOf(p);
+    if (bgi?.kind === 'image' && media.get(bgi.src)) {
+      const m = media.get(bgi.src);
+      const ext = (m.file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '');
+      files.push({ name: `bg.${ext}`, bytes: new Uint8Array(await m.file.arrayBuffer()) });
+      names.bg = `bg.${ext}`;
+    }
+    names.overlay = [];
+    for (const [i, o] of p.overlay.entries()) {
+      const m = media.get(o.src);
+      const ext = (m.file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const name = `ov${i}.${ext}`;
+      const bytes = new Uint8Array(await m.file.arrayBuffer());
+      files.push({ name, bytes });
+      names.overlay.push(name);
+      if (o.kind === 'video') { const has = await ffmpegHasAudio({ bytes, ext }); q = { ...q, overlay: q.overlay.map((v) => (v.id === o.id ? { ...v, hasAudio: has } : v)) }; }
+    }
+    for (const [i, a] of p.audio.entries()) {
+      const m = media.get(a.src);
+      const ext = (m.file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const name = `mu${i}.${ext}`;
+      files.push({ name, bytes: new Uint8Array(await m.file.arrayBuffer()) });
+      names.audio.push(name);
+    }
+    for (const [i, x] of p.text.entries()) { const name = `tx${i}.png`; files.push({ name, bytes: await textPng(x) }); names.text.push(name); }
+    // LUT клипов - своими файлами с силой клипа (имена знает план)
+    for (const f of COL.lutFiles(q)) files.push({ name: f.name, bytes: new TextEncoder().encode(f.text) });
+    const ext = EO.extOf(opts);
+    const plan = exportPlan(q, names, { output: `edit.${ext}`, ...opts });
+    if (signal.aborted) throw new Error('canceled');
+    return ffmpegRun(files, plan.args, `edit.${ext}`, { signal, duration: plan.duration, progress });
   }
 
   // Этап 11. Автосохранение (через секунду тишины после правки) и недавние проекты; пустой редактор предлагает
@@ -1700,7 +1720,8 @@ export function createEditor(root, { app, t, toast }) {
   }
 
   // Этап 10б. Экспорт в ПК-версии: пути файлов (или байты, если пути нет - стикер), картинки подписей, настройки
-  async function nativeExport(p, signal) {
+  // Файлы монтажа для главного процесса: путь (разрешённый) или байты, если пути нет (стикер)
+  async function nativeSources(p) {
     const src = async (m) => {
       if (m.path) return m.path;
       const ext = (m.file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -1712,6 +1733,10 @@ export function createEditor(root, { app, t, toast }) {
     for (const a of p.audio) sources.audio.push(await src(media.get(a.src)));
     const bgi = CV.bgOf(p);
     if (bgi?.kind === 'image' && media.get(bgi.src)) sources.bg = await src(media.get(bgi.src));
+    return sources;
+  }
+  async function nativeExport(p, signal) {
+    const sources = await nativeSources(p);
     const texts = [];
     for (const x of p.text) texts.push({ bytes: await textPng(x) });
     if (signal.aborted) throw new Error('canceled');
@@ -1787,6 +1812,201 @@ export function createEditor(root, { app, t, toast }) {
       box.hidden = true; $(btn).setAttribute('aria-expanded', 'false'); $(btn).focus(); e.stopPropagation();
     }
   }, true);
+
+  // ---------- Этап 12. ИИ офлайн: субтитры из речи (whisper.cpp, ПК), вырезать паузы и «эээ», монтаж по тексту, SRT ----------
+  // Панель - в «Свойствах», пока ничего не выбрано (кнопка «ИИ» снимает выбор). Расчёт - в главном процессе (ПК) или
+  // ffmpeg.wasm (паузы в браузере); ход и «Остановить» - на кнопке; проект правится одной правкой (отмена - Ctrl+Z).
+  const setPref = (k, v) => { aiPref[k] = v; try { localStorage.setItem(`fb.${{ model: 'aiModel', lang: 'aiLang', pause: 'aiPause', pauses: 'aiPauses', fillers: 'aiFillers' }[k]}`, typeof v === 'boolean' ? (v ? '1' : '0') : String(v)); } catch { /* приватный режим */ } };
+  async function loadAiInfo() {
+    if (!app.platform.whisperInfo) return;
+    try { aiInfo = await app.platform.whisperInfo(); } catch { aiInfo = { whisper: null, models: [] }; }
+    root.dataset.aiReady = aiInfo.whisper ? '1' : '0';
+    if (aiShown()) renderInspector();
+  }
+  $('#edAi').addEventListener('click', () => {
+    if (aiShown()) aiOpen = false;
+    else { aiOpen = true; sels = []; selTrack = null; if (!aiInfo) loadAiInfo(); }
+    render();
+  });
+  const aiErr = (e) => { const msg = (e && e.message) || 'ffmpeg-failed'; root.dataset.aiError = msg; toast(msg === 'canceled' ? t('ed.aiCanceled') : (t(`err.${msg}`) === `err.${msg}` ? msg : t(`err.${msg}`))); };
+  function aiProgress(v) {
+    if (!aiJob) return;
+    aiJob.p = v;
+    const b = root.querySelector(aiJob.kind === 'subs' ? '#edAiSubs' : '#edAiCut');
+    if (b) b.textContent = t(aiJob.kind === 'subs' ? 'ed.aiRunning' : 'ed.aiAnalyzing', { p: Math.round(v * 100) });
+  }
+  async function runAi(kind, fn) {
+    if (aiJob) return;
+    aiJob = { kind, ctl: new AbortController(), p: 0 };
+    renderInspector();
+    try { await fn(aiJob.ctl.signal); } catch (e) { aiErr(e); } finally { aiJob = null; render(); }
+  }
+  // Субтитры: речь всего монтажа -> фразы и слова (время шкалы) -> строки на новой дорожке подписей; речь - в проект
+  function runSubs() {
+    return runAi('subs', async (signal) => {
+      const p = P();
+      const res = await app.platform.transcribe({ project: T.saveProject(p), sources: await nativeSources(p), model: aiPref.model || aiInfo.models[0].name, lang: aiPref.lang }, { signal, progress: aiProgress });
+      // речь - по раскладке на момент распознавания (если клипы двигали, пока шло, - она сразу «устарела»)
+      const sp = SP.setSpeech(p, res).speech;
+      const lines = SP.linesOf(sp.segs);
+      let q = { ...P(), speech: sp };
+      q = SP.addSubtitles(q, lines);
+      apply(q);
+      root.dataset.aiSubs = String(lines.length);
+      toast(lines.length ? t('ed.aiDone', { n: lines.length }) : t('ed.aiNoSpeech'));
+    });
+  }
+  // Тишина монтажа без распознавания: ПК - главный процесс, браузер - звук монтажа через ffmpeg.wasm (WAV)
+  async function silencesOf(p, signal) {
+    if (app.platform.pauses) return (await app.platform.pauses({ project: T.saveProject(p), sources: await nativeSources(p) }, { signal, progress: aiProgress })).sil;
+    const res = await webRender({ ...p, text: [] }, EO.cleanOpts({ format: 'wav' }), signal, aiProgress);
+    const ctx = new OfflineAudioContext(1, 1, 44100);
+    const buf = await ctx.decodeAudioData(res.bytes.buffer.slice(res.bytes.byteOffset, res.bytes.byteOffset + res.bytes.byteLength));
+    const n = buf.length, mono = new Float32Array(n);
+    for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels; }
+    return SP.silences(mono, buf.sampleRate);
+  }
+  function runCut() {
+    return runAi('cut', async (signal) => {
+      const p = P();
+      const fresh = SP.speechFresh(p);
+      const sil = fresh && p.speech.sil.length ? p.speech.sil : (aiPref.pauses ? await silencesOf(p, signal) : []);
+      if (P() !== p) { toast(t('ed.aiChanged')); return; }
+      const ranges = SP.cutRanges({ sil, segs: fresh ? p.speech.segs : [] }, { pauses: aiPref.pauses, fillers: aiPref.fillers && fresh, min: aiPref.pause }, T.videoDuration(p));
+      const { project, removed } = SP.removeRanges(p, ranges);
+      root.dataset.aiCut = String(removed.length);
+      if (!removed.length) { toast(t('ed.aiCutNone')); return; }
+      apply(project);
+      toast(t('ed.aiCutDone', { n: removed.length, s: r2(removed.reduce((a, [x, y]) => a + (y - x), 0)) }));
+    });
+  }
+  function cutPhrase(g) {
+    const { project, removed } = SP.removeRanges(P(), [SP.phraseRange(g)]);
+    if (removed.length) apply(project);
+    else toast(t('ed.aiCutNone'));
+  }
+  function aiInspector(box) {
+    const p = P();
+    const desk = Boolean(app.platform.transcribe);
+    const para = (key, cls = 'dim', vars) => { const e = document.createElement('p'); e.className = cls; e.textContent = t(key, vars); return e; };
+    const sub = (key) => { const e = document.createElement('h4'); e.className = 'ed-sub'; e.textContent = t(key); return e; };
+    const stop = () => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ed-act'; b.id = 'edAiStop'; b.textContent = t('ed.aiStop'); b.addEventListener('click', () => aiJob?.ctl.abort()); return b; };
+    const busy = (kind) => aiJob && aiJob.kind === kind;
+    box.append(para('ed.aiPrivate'));
+    // --- речь в текст
+    box.append(sub('ed.aiSpeech'));
+    let canSubs = false;
+    if (!desk) box.append(para('ed.aiWebOnly', 'dim ed-ai-note'));
+    else if (!aiInfo) box.append(para('ed.aiLoading'));
+    else if (!aiInfo.whisper) {
+      box.append(para('ed.aiNoWhisper', 'ed-ai-warn'), para('ed.aiGetWhisper'));
+      const a = document.createElement('a');
+      a.href = 'https://github.com/ggml-org/whisper.cpp/releases'; a.target = '_blank'; a.rel = 'noopener'; a.className = 'ed-ai-link'; a.textContent = t('ed.aiReleases');
+      const pick = actBtn('ed.aiPick', async () => {
+        const r = await app.platform.whisperPick();
+        aiInfo = { whisper: r.whisper, models: r.models };
+        if (r.error) toast(t('ed.aiPickBad'));
+        renderInspector();
+      });
+      pick.id = 'edAiPick';
+      box.append(a, pick);
+    } else {
+      box.append(para('ed.aiWhisper', 'dim', { v: aiInfo.whisper.version }));
+      if (!aiInfo.models.length) box.append(para('ed.aiNoModel', 'ed-ai-warn'));
+      else {
+        if (!aiInfo.models.some((m) => m.name === aiPref.model)) aiPref.model = aiInfo.models[0].name;
+        const mb = (n) => `${Math.round(n / 1048576)} MB`;
+        const ms = selIn(aiPref.model, [], (v) => setPref('model', v));
+        for (const m of aiInfo.models) { const o = document.createElement('option'); o.value = m.name; o.textContent = `${m.name.replace(/^ggml-|\.bin$/gi, '')} · ${mb(m.size)}`; ms.append(o); }
+        ms.value = aiPref.model; ms.id = 'edAiModel';
+        box.append(field('ed.aiModel', ms));
+        canSubs = true;
+      }
+      const ls = selIn(aiPref.lang, SP.LANGS.map((l) => [l, `ed.lang.${l}`]), (v) => setPref('lang', v));
+      ls.id = 'edAiLang';
+      box.append(field('ed.aiLang', ls));
+    }
+    const subs = document.createElement('button');
+    subs.type = 'button'; subs.id = 'edAiSubs'; subs.className = 'primary ed-ai-go';
+    subs.textContent = busy('subs') ? t('ed.aiRunning', { p: Math.round(aiJob.p * 100) }) : t('ed.aiSubs');
+    subs.disabled = !canSubs || !p.video.length || Boolean(aiJob);
+    subs.addEventListener('click', runSubs);
+    box.append(subs);
+    if (busy('subs')) box.append(stop());
+    // --- текст речи (монтаж по тексту)
+    box.append(sub('ed.aiText'));
+    if (!p.speech) box.append(para('ed.aiTextEmpty'));
+    else if (!SP.speechFresh(p)) box.append(para('ed.aiStale', 'ed-ai-warn'));
+    else {
+      box.append(para('ed.aiTextHint'));
+      const list = document.createElement('div'); list.className = 'ed-ai-text'; list.id = 'edAiText';
+      for (const g of p.speech.segs) {
+        const row = document.createElement('div'); row.className = 'ed-phrase';
+        if (time >= g.s && time < g.e) row.classList.add('now');
+        const go = document.createElement('button'); go.type = 'button'; go.className = 'ed-ph-go';
+        const tm = document.createElement('span'); tm.className = 'ed-ph-t'; tm.textContent = fmtT(g.s);
+        go.append(tm, document.createTextNode(g.text));
+        go.addEventListener('click', () => seek(g.s + 0.001));
+        const x = document.createElement('button'); x.type = 'button'; x.className = 'ed-ph-cut icon'; x.textContent = '✕';
+        x.title = t('ed.aiCutPhrase'); x.setAttribute('aria-label', `${t('ed.aiCutPhrase')}: ${g.text}`);
+        x.disabled = Boolean(aiJob);
+        x.addEventListener('click', () => cutPhrase(g));
+        row.append(go, x);
+        list.append(row);
+      }
+      box.append(list);
+    }
+    // --- вырезать лишнее
+    box.append(sub('ed.aiCut'));
+    const fresh = SP.speechFresh(p);
+    const chk = (id, key, on, onSet, disabled = false) => {
+      const row = document.createElement('label'); row.className = 'ed-ai-check';
+      const c = document.createElement('input'); c.type = 'checkbox'; c.id = id; c.checked = on; c.disabled = disabled;
+      c.addEventListener('change', () => { onSet(c.checked); renderInspector(); });
+      const sp = document.createElement('span'); sp.textContent = t(key);
+      row.append(c, sp);
+      return row;
+    };
+    const pr = chk('edAiPauses', 'ed.aiPauses', aiPref.pauses, (v) => setPref('pauses', v));
+    const ps = selIn(String(aiPref.pause), PAUSES.map((v) => [String(v), 'ed.secN']), (v) => setPref('pause', +v));
+    // десятичная запятая по языку окна (ru - «0,4 с»)
+    for (const o of ps.options) o.textContent = t('ed.secN', { n: document.documentElement.lang === 'ru' ? o.value.replace('.', ',') : o.value });
+    ps.id = 'edAiPause';
+    pr.append(ps);
+    box.append(pr, chk('edAiFillers', 'ed.aiFillers', aiPref.fillers && fresh, (v) => setPref('fillers', v), !fresh));
+    if (!fresh) box.append(para('ed.aiFillersHint', 'dim ed-ai-note'));
+    const cut = document.createElement('button');
+    cut.type = 'button'; cut.id = 'edAiCut'; cut.className = 'ed-act ed-ai-go';
+    cut.textContent = busy('cut') ? t('ed.aiAnalyzing', { p: Math.round(aiJob.p * 100) }) : t('ed.aiCutBtn');
+    cut.disabled = !p.video.length || Boolean(aiJob) || (!aiPref.pauses && !(aiPref.fillers && fresh));
+    cut.addEventListener('click', runCut);
+    box.append(cut);
+    if (busy('cut')) box.append(stop());
+    // --- SRT
+    box.append(sub('ed.aiSrt'));
+    const row = document.createElement('div'); row.className = 'ed-ai-row';
+    const out = actBtn('ed.aiSrtOut', () => {
+      const lines = SP.linesOfTrack(P());
+      if (!lines.length) { toast(t('ed.aiSrtNone')); return; }
+      const base = (P().video[0]?.name || 'subtitles').replace(/\.[^.]+$/, '');
+      download(`${base}.srt`, new Blob([SP.toSrt(lines)], { type: 'application/x-subrip' }));
+      root.dataset.srtOut = SP.toSrt(lines);
+    });
+    out.id = 'edAiSrtOut';
+    const inp = actBtn('ed.aiSrtIn', () => $('#edSrtFile').click());
+    inp.id = 'edAiSrtIn';
+    row.append(out, inp);
+    box.append(row);
+  }
+  $('#edSrtFile').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    const lines = SP.parseSrt(await f.text());
+    if (!lines.length) { toast(t('ed.aiSrtBad')); return; }
+    apply(SP.addSubtitles(P(), lines));
+    toast(t('ed.aiSrtAdded', { n: lines.length }));
+  });
 
   // ---------- мышь в просмотре ----------
   // Щелчок по картинке выбирает то, что сверху (поверх, потом главный клип); тянуть - место (x, y), колёсико над
@@ -2034,5 +2254,10 @@ export function createEditor(root, { app, t, toast }) {
     },
     exportPlanNow: () => exportPlan(P(), { video: P().video.map((c, i) => `ed${i}`), overlay: P().overlay.map((o, i) => `ov${i}`), audio: P().audio.map((a, i) => `mu${i}`), text: P().text.map((x, i) => `tx${i}.png`) }),
     doExport,
+    // этап 12: речь как от whisper (законы окна без программы распознавания)
+    setSpeech: (sp) => apply(SP.setSpeech(P(), sp)),
+    // из «Инструментов»: «Субтитры из речи» - панель ИИ сразу открыта
+    openAi: () => { aiOpen = true; sels = []; selTrack = null; if (!aiInfo) loadAiInfo(); render(); },
+    get aiShown() { return aiShown(); },
   };
 }

@@ -46,6 +46,6 @@ export const windowMutants = [
   { name: 'color win: slider commits every move', file: E, from: "    rng.addEventListener('input', () => { num.value = rng.value; fn(+rng.value, true); });", to: "    rng.addEventListener('input', () => { num.value = rng.value; fn(+rng.value, false); });", app, grep: 'Яркость' },
   { name: 'color win: slider change lost after live', file: E, from: '{ h = { ...h, present: p0 }; apply(next); } };', to: '{ apply(next); } };', app, grep: 'Яркость' },
   { name: 'color win: LUT not set on clip', file: E, from: '      apply(COL.setLut(project, s.track, s.id, id, 100));', to: '      apply(project);', app, grep: 'обратный LUT' },
-  { name: 'color win: export without LUT files', file: E, from: '      for (const f of COL.lutFiles(q)) files.push(', to: '      for (const f of []) files.push(', app, grep: 'ffmpeg.wasm' },
+  { name: 'color win: export without LUT files', file: E, from: '    for (const f of COL.lutFiles(q)) files.push(', to: '    for (const f of []) files.push(', app, grep: 'ffmpeg.wasm' },
   { name: 'color win: reset does nothing', file: E, from: "const rs = actBtn('ed.colorReset', () => apply(COL.resetColor(P(), items, id)));", to: "const rs = actBtn('ed.colorReset', () => apply(P()));", app, grep: 'Чёрно-белый' },
 ];

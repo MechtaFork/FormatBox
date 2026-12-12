@@ -57,5 +57,5 @@ export const windowMutants = [
   { name: 'tracks win: mute button does nothing', file: E, from: '      b.addEventListener(\'click\', () => apply(K.setTrack(P(), tr.id, { [key]: !tr[key] })));', to: "      b.addEventListener('click', () => {});", app, grep: 'заглушить' },
   { name: 'tracks win: detach button missing', file: E, from: "      if (it.hasAudio && !it.audioOff && it.kind === 'video' && !it.reverse && !it.curve) box.append(actBtn('ed.detach', () => apply(K.detachAudio(p, 'video', id))));\n", to: '', app, grep: 'заглушить' },
   { name: 'tracks win: drop on other lane ignored', file: E, from: '        if (lane && lane.dataset.tid && K.ITEMS_OF[lane.dataset.kind] === track) next = K.moveToTrack(next, track, id, lane.dataset.tid);', to: '', app, grep: 'перенос' },
-  { name: 'tracks win: overlay file not exported', file: E, from: '        files.push({ name, bytes });\n        names.overlay.push(name);', to: '        names.overlay.push(name);', app, grep: 'экспорт с «поверх»' },
+  { name: 'tracks win: overlay file not exported', file: E, from: '      files.push({ name, bytes });\n      names.overlay.push(name);', to: '      names.overlay.push(name);', app, grep: 'экспорт с «поверх»' },
 ];

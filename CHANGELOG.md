@@ -4,6 +4,17 @@
 
 First version, written in one go in the cloud; waits for Alexey's check on a real computer.
 
+- 12.12 (П-596): offline AI in the video editor - subtitles from speech with whisper.cpp in the desktop app (path setting,
+  clear message when it is missing), cut pauses by loudness (also in the browser) and filler words, edit by text
+  (cut a phrase from the transcript), SRT save and open; the speech moves with cuts and shows when it is stale.
+- 12.12 (П-596): photo editor - crop with ratios, straighten, rotate, flip, colour, curve, LUT, spot heal, sharpen,
+  noise reduction, background blur and removal (plain backgrounds), vignette, grain, text/sticker/shape/brush layers,
+  compare, unlimited undo, JPG/PNG/WEBP export with quality, size and ×2 upscale, a batch with the same recipe.
+- 12.12 (П-677): empty converter shows what it does by file kind with formats and popular pairs; Tools got the photo
+  editor and subtitles cards, six 3D cards in two rows of three; the "no limit" hint in "Up to, MB" is whole.
+- 12.12: fixed - a cancelled proxy copy left a .part file and two requests for the same video wrote it twice; the photo
+  open toast showed the raw key "err.unsupported".
+
 - Web version (browser, offline after the first visit) and desktop version (Electron) from one code base.
 - Start screen (18.11): a live belt carries file cards into the FormatBox box, they come out in a new format; "Start",
   "Add files", drop onto the screen, theme and language; the logo returns to it.

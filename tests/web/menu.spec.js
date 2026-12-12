@@ -14,8 +14,8 @@ test('старт - стартовый экран; «Начать» открыв�
   await expect(page.locator('#menu')).toBeVisible();
   await expect(page.locator('#menuStart')).toBeFocused();
   await expect(page.locator('#menu h1')).toHaveText('FormatBox');
-  // главный выбор: зона файлов, строка «из - в», три дороги
-  await expect(page.locator('#menu .mode')).toHaveCount(3);
+  // главный выбор: зона файлов, строка «из - в», четыре дороги (с 12.12 - и фоторедактор)
+  await expect(page.locator('#menu .mode')).toHaveCount(4);
   await expect(page.locator('#menuDrop')).toBeVisible();
   await page.click('#menuStart');
   await expect(page.locator('#menu')).toBeHidden();
