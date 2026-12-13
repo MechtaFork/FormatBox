@@ -348,3 +348,15 @@ test('большое фото (длинная сторона 2400 > копии �
     return v.k * (p.width / 2400) * (document.querySelector('#phCanvas').clientWidth / v.cw); });
   expect(Math.abs(k - 1)).toBeLessThan(0.02);
 });
+
+for (const theme of ['retro95', 'mac84']) {
+  test(`ретро-подача ${theme}: кадр, дорожки, клипы и «Медиа» с прямыми углами`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openApp(page, { theme, query: 'view=editor' });
+    await page.setInputFiles('#edFile', [fixture('scenes.mp4'), fixture('tone.wav')]);
+    await page.waitForFunction(() => window.formatboxApp.editor.project.video.length === 1, null, { timeout: 30000 });
+    const round = await page.evaluate(() => [...document.querySelectorAll('.ed-screen, .ed-lane, .ed-clip, .ed-bin-item, .ed-bin-th, .ed-tplus, #viewEditor button')]
+      .filter((e) => e.getClientRects().length && parseFloat(getComputedStyle(e).borderTopLeftRadius) > 0).map((e) => e.className || e.id));
+    expect(round).toEqual([]);
+  });
+}

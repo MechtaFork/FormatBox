@@ -53,4 +53,5 @@ export default [
   { name: 'bin win: drop ignores the lane', file: 'web/app/editor.js', from: '      if (lane) addFromBin(key, lane.dataset.kind, e.clientX - lane.getBoundingClientRect().left, lane.dataset.tid);', to: '      if (lane) addFromBin(key);', app, grep: 'перетащить на дорожку' },
   { name: 'bin win: kind filter stuck', file: 'web/app/editor.js', from: "b.addEventListener('click', () => { binKind = b.dataset.kind; renderBin(true); });", to: "b.addEventListener('click', () => { renderBin(true); });", app, grep: 'отбор по виду' },
   { name: 'bin win: files dropped on the panel go to the timeline', file: 'web/app/editor.js', from: "    e.preventDefault(); e.stopPropagation();\n    importToBin([...e.dataTransfer.files]);", to: '    return;', app, grep: 'отбор по виду' },
+  { name: 'ws win: retro rounded lanes', file: 'web/modes.css', from: ':is(.ed-screen, .ed-lane, .ed-clip, .ed-th,', to: ':is(.ed-th,', app: 'tests/web/workspace.spec.js', grep: 'ретро-подача retro95' },
 ];

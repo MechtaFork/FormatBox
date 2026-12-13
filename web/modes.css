@@ -350,3 +350,5 @@ html[data-style="mac84"] .ed-divider i { border-radius: 0; background: #000000; 
 html:is([data-style="win95"], [data-style="mac84"], [data-style="crt"]) :is(.ed-bin-item, .ed-bin-th, .ed-bin-kinds, .ed-bin-kinds button, .ed-bin-empty, .ed-bin-count) { border-radius: 0 !important; }
 html[data-style="win95"] .ed-bin-kinds button[aria-selected="true"] { background: #000080 !important; color: #ffffff !important; box-shadow: none; }
 html[data-style="mac84"] .ed-bin-kinds button[aria-selected="true"] { background: #000000 !important; color: #ffffff !important; }
+/* ретро-подачи: окна, дорожки, клипы и кадр - прямые углы, как в системах тех лет (кадры r8 13.12: в «Ретро 95» углы были скруглены) */
+html:is([data-style="win95"], [data-style="mac84"], [data-style="crt"]) :is(.ed-screen, .ed-lane, .ed-clip, .ed-th, .ed-field, .ed-keys, .ed-stk, .ed-stickers, .ed-exportbox, .ed-fmt, .ed-rate, .ed-tplus, .ed-bin-dur) { border-radius: 0 !important; }
