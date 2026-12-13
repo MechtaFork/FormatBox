@@ -1818,7 +1818,7 @@ export function createEditor(root, { app, t, toast }) {
     }
     // подложка
     const bg = s.bg;
-    box.append(field('ed.bg', swatches(bg?.color, (c) => up({ bg: { ...(bg || { alpha: 60, pad: 24, radius: 12 }), color: c } }), 'bg')));
+    box.append(field('ed.capBg', swatches(bg?.color, (c) => up({ bg: { ...(bg || { alpha: 60, pad: 24, radius: 12 }), color: c } }), 'bg')));
     if (bg) {
       const ba = field('ed.bgAlpha', numIn(bg.alpha, 5, (v) => up({ bg: { ...bg, alpha: v } }), { max: 100 })); ba.dataset.prop = 'bgAlpha';
       box.append(ba, actBtn('ed.bgOff', () => up({ bg: null })));
