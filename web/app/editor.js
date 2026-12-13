@@ -21,6 +21,7 @@ import * as SC from '../core/scenes.js';
 import * as RF from '../core/reframe.js';
 import { u2Input, u2Mask, U2_SIZE } from '../core/aiphoto.js';
 import * as HB from '../core/hbar.js';
+import * as SPL from '../core/split.js';
 import { thumbTimes, peaks, peakSlice, waveHeight, shuttle, keyAction, removeSelection, toggleSelect } from '../core/strip.js';
 import { enhanceAll, enhanceSelect, syncSelect } from './picker.js';
 
@@ -131,8 +132,8 @@ export function createEditor(root, { app, t, toast }) {
   root.innerHTML = `
     <div class="ed-top">
       <div class="ed-stage surface">
-        <div class="ed-screen"><canvas id="edCanvas" width="1280" height="720"></canvas>
-          <div class="ed-empty" id="edEmpty"><b data-t="ed.empty"></b><span class="dim" data-t="ed.emptyHint"></span><div class="ed-fmts" role="group" data-tt="ed.fmtTitle"><button type="button" class="ed-fmt" data-aspect="16:9" aria-pressed="false"><i style="--ar:16/9"></i><b>16:9</b><small data-t="ed.fmt.wide"></small></button><button type="button" class="ed-fmt" data-aspect="9:16" aria-pressed="false"><i style="--ar:9/16"></i><b>9:16</b><small data-t="ed.fmt.tall"></small></button><button type="button" class="ed-fmt" data-aspect="1:1" aria-pressed="false"><i style="--ar:1/1"></i><b>1:1</b><small data-t="ed.fmt.square"></small></button><button type="button" class="ed-fmt" data-aspect="4:5" aria-pressed="false"><i style="--ar:4/5"></i><b>4:5</b><small data-t="ed.fmt.post"></small></button></div><div class="ed-empty-acts"><button type="button" class="primary" id="edAdd2" data-t="ed.addMedia2"></button><button type="button" id="edOpen2" data-t="ed.openProject"></button></div><span class="dim ed-keys-hint" id="edKeysHint" data-t="ed.keysHint"></span><div class="ed-recent" id="edRecent"></div></div></div>
+        <div class="ed-fit"><div class="ed-screen"><canvas id="edCanvas" width="1280" height="720"></canvas>
+          <div class="ed-empty" id="edEmpty"><b data-t="ed.empty"></b><span class="dim" data-t="ed.emptyHint"></span><div class="ed-fmts" role="group" data-tt="ed.fmtTitle"><button type="button" class="ed-fmt" data-aspect="16:9" aria-pressed="false"><i style="--ar:16/9"></i><b>16:9</b><small data-t="ed.fmt.wide"></small></button><button type="button" class="ed-fmt" data-aspect="9:16" aria-pressed="false"><i style="--ar:9/16"></i><b>9:16</b><small data-t="ed.fmt.tall"></small></button><button type="button" class="ed-fmt" data-aspect="1:1" aria-pressed="false"><i style="--ar:1/1"></i><b>1:1</b><small data-t="ed.fmt.square"></small></button><button type="button" class="ed-fmt" data-aspect="4:5" aria-pressed="false"><i style="--ar:4/5"></i><b>4:5</b><small data-t="ed.fmt.post"></small></button></div><div class="ed-empty-acts"><button type="button" class="primary" id="edAdd2" data-t="ed.addMedia2"></button><button type="button" id="edOpen2" data-t="ed.openProject"></button></div><span class="dim ed-keys-hint" id="edKeysHint" data-t="ed.keysHint"></span><div class="ed-recent" id="edRecent"></div></div></div></div>
         <div class="ed-transport">
           <button type="button" id="edPlay" class="icon play" aria-label=""><svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 2.5v11l9.5-5.5z" fill="currentColor"/></svg></button>
           <span id="edTime" class="ed-time"></span>
@@ -142,6 +143,7 @@ export function createEditor(root, { app, t, toast }) {
       </div>
       <aside class="ed-insp surface" id="edInsp" aria-live="polite"></aside>
     </div>
+    <div class="ed-split" id="edSplit" role="separator" aria-orientation="horizontal" tabindex="0" data-tt="ed.splitTip"><i aria-hidden="true"></i></div>
     <div class="ed-bar surface">
       <button type="button" id="edAddMedia" class="primary">+ <span data-t="ed.addMedia"></span></button>
       <button type="button" id="edAddOverlay">+ <span data-t="ed.addOverlay"></span></button>
@@ -167,6 +169,7 @@ export function createEditor(root, { app, t, toast }) {
       </span>
     </div>
     <div class="ed-timeline surface ed-tl" id="edTimeline">
+      <div class="ed-vscroll" id="edVscroll">
       <div class="ed-labels" id="edLabels"></div>
       <div class="ed-scroll"><div class="ed-inner" id="edInner">
         <div class="ed-ruler" id="edRuler"></div>
@@ -174,6 +177,7 @@ export function createEditor(root, { app, t, toast }) {
         <div class="ed-playhead" id="edHead"></div>
         <div class="ed-snapline" id="edSnap" hidden></div>
       </div></div>
+      </div>
       <div class="ed-hbar" id="edHbar" data-tt="ed.hbarTip"><div class="ed-hthumb" id="edHthumb"><i class="ed-hh l" data-side="l"></i><span class="ed-hgrip" aria-hidden="true"></span><i class="ed-hh r" data-side="r"></i></div></div>
     </div>
     <input type="file" id="edFile" accept="video/*,image/*" multiple hidden>
@@ -440,6 +444,7 @@ export function createEditor(root, { app, t, toast }) {
     const [w, hh] = CV.frameSize(P());
     if (canvas.width !== w || canvas.height !== hh) { canvas.width = w; canvas.height = hh; }
     root.querySelector('.ed-screen').style.aspectRatio = `${w} / ${hh}`;
+    root.querySelector('.ed-screen').style.setProperty('--ar', String(w / hh));
     return [w, hh];
   }
 
@@ -800,6 +805,42 @@ export function createEditor(root, { app, t, toast }) {
     placeHead();
     sc.scrollLeft = Math.max(0, t0 * pxPerSec());
     placeHbar();
+  }
+  // Граница просмотра и дорожек (рабочее место во всё окно, П-705): тянуть мышью, стрелки, Home/End, Enter и двойной
+  // щелчок - по умолчанию. Высота дорожек хранится долей высоты рабочего места (fb.tlh): окно другого размера - та же доля.
+  function wireSplit() {
+    const sp = $('#edSplit'), tl = $('#edTimeline'), bar = root.querySelector('.ed-bar');
+    const on = () => getComputedStyle(sp).display !== 'none';
+    const total = () => Math.max(0, root.clientHeight - sp.offsetHeight - bar.offsetHeight - parseFloat(getComputedStyle(bar).marginBottom || 0));
+    let cur = 0;
+    const set = (hgt, save) => {
+      cur = hgt;
+      root.style.setProperty('--tl-h', `${hgt}px`);
+      const [lo, hi] = SPL.tlRange(total());
+      sp.setAttribute('aria-valuemin', String(lo)); sp.setAttribute('aria-valuemax', String(hi)); sp.setAttribute('aria-valuenow', String(hgt));
+      if (save) { try { localStorage.setItem('fb.tlh', String(SPL.tlToStored(hgt, total()))); } catch { /* приватный режим */ } }
+    };
+    const fromStore = () => { if (on()) set(SPL.tlFromStored(lsGet('fb.tlh'), total()), false); };
+    new ResizeObserver(fromStore).observe(root);
+    sp.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !on()) return;
+      e.preventDefault();
+      const y0 = e.clientY, h0 = cur || tl.offsetHeight;
+      sp.setPointerCapture?.(e.pointerId);
+      sp.classList.add('drag');
+      const move = (ev) => set(SPL.tlDrag(h0, ev.clientY - y0, total()), false);
+      const up = () => { sp.classList.remove('drag'); set(cur, true); removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
+      addEventListener('pointermove', move);
+      addEventListener('pointerup', up);
+    });
+    sp.addEventListener('dblclick', () => { if (on()) set(SPL.tlDefault(total()), true); });
+    sp.addEventListener('keydown', (e) => {
+      if (!on()) return;
+      const n = SPL.tlKey(cur || tl.offsetHeight, e.key, total(), e.shiftKey);
+      if (n === null) return;
+      e.preventDefault(); e.stopPropagation();
+      set(n, true);
+    });
   }
   function wireHbar() {
     const sc = root.querySelector('.ed-scroll'), bar = $('#edHbar'), th = $('#edHthumb');
@@ -2397,6 +2438,7 @@ export function createEditor(root, { app, t, toast }) {
   $('#edZoomOut').addEventListener('click', () => setZoom(zoom / 1.6));
   root.querySelector('.ed-scroll').addEventListener('wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.25 : 0.8)); } }, { passive: false });
   wireHbar();
+  wireSplit();
   root.addEventListener('dragover', (e) => e.preventDefault());
   root.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); if (e.dataTransfer?.files?.length) addFiles([...e.dataTransfer.files]); });
   // Клавиши - одна таблица в ядре (core/strip.js KEYS, она же в справке); здесь только что делает каждое действие

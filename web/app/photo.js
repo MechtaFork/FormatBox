@@ -3,6 +3,7 @@
 // пачка фото - тот же рецепт на каждое. Слои (текст, стикеры, фигуры, рисование) рисуются здесь одной функцией и в
 // просмотре, и в готовом файле.
 import * as PH from '../core/photo.js';
+import * as SPL from '../core/split.js';
 import * as T from '../core/timeline.js';
 import { PRESETS, ADJ } from '../core/color.js';
 import * as STK from '../core/stickers.js';
@@ -152,6 +153,8 @@ export function createPhoto(root, { app, t, toast }) {
       <button type="button" id="phRedo" class="icon" data-tt="ed.redo">↷</button>
       <button type="button" id="phCompare" class="icon" data-tt="ph.compare"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M8 2v12"/><path d="M8 3h4.5A1.5 1.5 0 0 1 14 4.5v7a1.5 1.5 0 0 1-1.5 1.5H8z" fill="currentColor" stroke="none" opacity=".5"/></svg></button>
       <button type="button" id="phReset" data-tt="ph.resetTip"><span data-t="ph.reset"></span></button>
+      <span class="sep"></span>
+      <span class="ph-zoom" role="group" data-tt="ph.zoom"><button type="button" id="phZoomOut" class="icon" data-tt="ph.zoomOut">−</button><button type="button" id="phZoomFit" class="ph-zl" data-tt="ph.zoomFit">100 %</button><button type="button" id="phZoomIn" class="icon" data-tt="ph.zoomIn">+</button><button type="button" id="phZoom1" data-tt="ph.zoom1">1:1</button></span>
       <span class="ph-info dim" id="phInfo"></span>
       <span class="ph-right">
         <button type="button" id="phCancel" class="icon" data-tt="ph.cancel" hidden>✕</button>
@@ -200,6 +203,7 @@ export function createPhoto(root, { app, t, toast }) {
       src = im; prev = shrink(im, PREVIEW_LONG); file = f;
       h = T.createHistory(PH.newPhoto({ name: f.name, width: im.width, height: im.height }), Infinity);
       sel = null; tool = 'select'; maskCache = { key: '', mask: null };
+      zoom = 1; pan = [0, 0];
       root.dataset.loaded = f.name;
       render();
     } catch { toast(`${f.name}: ${t('err.unsupported')}`); }
@@ -345,6 +349,8 @@ export function createPhoto(root, { app, t, toast }) {
   }
   // ---------- просмотр ----------
   let view = { x: 0, y: 0, w: 1, h: 1, k: 1 };    // где картинка на холсте и масштаб
+  // масштаб просмотра (доля от вписанного) и сдвиг; img - размер показанной картинки (для масштаба кнопками и колёсиком)
+  let zoom = 1, pan = [0, 0], img = [1, 1], space = false;
   let raf = 0;
   const draw = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawNow(); }); };
   function drawNow() {
@@ -359,13 +365,18 @@ export function createPhoto(root, { app, t, toast }) {
     // в «Кадр» видно всё фото (выпрямленное), рамка - поверх
     const shown = compare ? PH.newPhoto({ width: d.w, height: d.h }) : cropMode ? { ...d, crop: null } : d;
     const c = renderFull(compare ? shown : { ...shown, layers: cropMode ? [] : shown.layers }, prev);
-    const k = Math.min(cw / c.width, ch / c.height);
-    const w = c.width * k, hh = c.height * k;
-    view = { x: (cw - w) / 2, y: (ch - hh) / 2, w, h: hh, k };
-    // шахматка под прозрачным
+    img = [c.width, c.height];
+    const pv = SPL.photoView(cw, ch, c.width, c.height, zoom, pan);
+    pan = pv.pan;
+    const k = pv.k, w = pv.w, hh = pv.h;
+    view = { x: pv.x, y: pv.y, w, h: hh, k };
+    $('#phZoomFit').textContent = SPL.zoomLabel(k * (prev.width / src.width));
+    // шахматка под прозрачным - только видимые клетки (при 32x картинка во много экранов)
     g.save();
     g.beginPath(); g.rect(view.x, view.y, w, hh); g.clip();
-    for (let y = 0; y < hh; y += 12) for (let x = 0; x < w; x += 12) { g.fillStyle = ((x + y) / 12) % 2 ? '#3a3a44' : '#2a2a32'; g.fillRect(view.x + x, view.y + y, 12, 12); }
+    const x0 = Math.max(0, Math.floor(-view.x / 12) * 12), y0 = Math.max(0, Math.floor(-view.y / 12) * 12);
+    const x1 = Math.min(w, cw - view.x), y1 = Math.min(hh, ch - view.y);
+    for (let y = y0; y < y1; y += 12) for (let x = x0; x < x1; x += 12) { g.fillStyle = ((x + y) / 12) % 2 ? '#3a3a44' : '#2a2a32'; g.fillRect(view.x + x, view.y + y, 12, 12); }
     g.restore();
     g.imageSmoothingQuality = 'high';
     g.drawImage(c, view.x, view.y, w, hh);
@@ -457,10 +468,35 @@ export function createPhoto(root, { app, t, toast }) {
     canvas.addEventListener('pointerup', up);
     render();
   });
-  // колёсико над выбранным слоем - крупнее / мельче
+  // масштаб просмотра: колёсико (над выбранным слоем - с Ctrl), кнопки, Ctrl+0 / Ctrl+1 / Ctrl+= / Ctrl+-
+  function zoomBy(f, ax = canvas.width / 2, ay = canvas.height / 2) {
+    if (!src) return;
+    const r = SPL.zoomAround(canvas.width, canvas.height, img[0], img[1], zoom, pan, f, ax, ay);
+    zoom = r.z; pan = r.pan; draw();
+  }
+  function zoomFit() { zoom = 1; pan = [0, 0]; draw(); }
+  function zoomActual() {
+    if (!src) return;
+    zoom = Math.min(SPL.ZOOM_MAX, SPL.zoomActual(canvas.width, canvas.height, img[0], img[1]) * (src.width / prev.width));
+    pan = [0, 0]; draw();
+  }
+  // сдвиг просмотра: средняя кнопка или пробел + левая (как в графических редакторах)
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!src || !(e.button === 1 || (e.button === 0 && space))) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const k = canvas.width / canvas.getBoundingClientRect().width, x0 = e.clientX, y0 = e.clientY, p0 = pan;
+    canvas.setPointerCapture?.(e.pointerId);
+    canvas.style.cursor = 'grabbing';
+    const move = (ev) => { pan = [p0[0] + (ev.clientX - x0) * k, p0[1] + (ev.clientY - y0) * k]; draw(); };
+    const up = () => { canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.style.cursor = space ? 'grab' : ''; render(); };
+    canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('pointerup', up);
+  }, { capture: true });
   canvas.addEventListener('wheel', (e) => {
+    if (!src) return;
     const l = sel && D().layers.find((x) => x.id === sel);
-    if (!l || tab === 'crop') return;
+    if (!l || tab === 'crop' || e.ctrlKey) { e.preventDefault(); zoomBy(e.deltaY < 0 ? SPL.ZOOM_STEP : 1 / SPL.ZOOM_STEP, ...at(e)); return; }
+    // колёсико над выбранным слоем - слой крупнее / мельче
     e.preventDefault();
     const f = e.deltaY < 0 ? 1.08 : 1 / 1.08;
     const patch = l.kind === 'shape' ? { w: l.w * f, h: l.h * f } : l.kind === 'draw' ? { width: l.width * f } : { size: l.size * f };
@@ -755,22 +791,36 @@ export function createPhoto(root, { app, t, toast }) {
     if (root.closest('[hidden]') || root.offsetParent === null) return;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     const ctrl = e.ctrlKey || e.metaKey;
+    if (e.code === 'Space' && src && (e.target === document.body || e.target === canvas)) { e.preventDefault(); if (!space) { space = true; canvas.style.cursor = 'grab'; } return; }
+    if (ctrl && src && (e.code === 'Digit0' || e.code === 'Numpad0')) { e.preventDefault(); zoomFit(); return; }
+    if (ctrl && src && (e.code === 'Digit1' || e.code === 'Numpad1')) { e.preventDefault(); zoomActual(); return; }
+    if (ctrl && src && (e.code === 'Equal' || e.code === 'NumpadAdd')) { e.preventDefault(); zoomBy(SPL.ZOOM_STEP); return; }
+    if (ctrl && src && (e.code === 'Minus' || e.code === 'NumpadSubtract')) { e.preventDefault(); zoomBy(1 / SPL.ZOOM_STEP); return; }
     if (ctrl && e.code === 'KeyZ' && !e.shiftKey) { e.preventDefault(); h = T.undo(h); render(); } else if (ctrl && (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey))) { e.preventDefault(); h = T.redo(h); render(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); apply(PH.removeLayer(D(), sel)); } else if (e.key === 'Escape' && (sel || tool !== 'select')) { sel = null; tool = 'select'; render(); }
   });
+  document.addEventListener('keyup', (e) => { if (e.code === 'Space' && space) { space = false; render(); } });
+  addEventListener('blur', () => { if (space) { space = false; render(); } });
+  $('#phZoomIn').addEventListener('click', () => zoomBy(SPL.ZOOM_STEP));
+  $('#phZoomOut').addEventListener('click', () => zoomBy(1 / SPL.ZOOM_STEP));
+  $('#phZoomFit').addEventListener('click', zoomFit);
+  $('#phZoom1').addEventListener('click', zoomActual);
   addEventListener('resize', () => draw());
+  new ResizeObserver(() => draw()).observe($('#phStage'));
 
   function render() {
     $('#phUndo').disabled = !h.past.length;
     $('#phRedo').disabled = !h.future.length;
     $('#phReset').disabled = !src;
     $('#phCompare').disabled = !src;
+    for (const id of ['#phZoomIn', '#phZoomOut', '#phZoomFit', '#phZoom1']) $(id).disabled = !src;
+    if (!src) $('#phZoomFit').textContent = '100 %';
     $('#phExport').disabled = !src || Boolean(busy);
     if (!busy) $('#phExport').textContent = `${t('ed.export')} ${exp.format.toUpperCase()}`;
     $('#phCancel').hidden = !busy;
     const [w, hh] = src ? PH.outputSize(D()) : [0, 0];
     $('#phInfo').textContent = src ? `${D().name} · ${w}×${hh}` : '';
     root.dataset.tool = tool;
-    canvas.style.cursor = tab === 'crop' ? 'move' : tool === 'heal' || tool === 'draw' ? 'crosshair' : 'default';
+    canvas.style.cursor = space ? 'grab' : tab === 'crop' ? 'move' : tool === 'heal' || tool === 'draw' ? 'crosshair' : 'default';
     renderPanel();
     draw();
   }
@@ -791,7 +841,8 @@ export function createPhoto(root, { app, t, toast }) {
     setTab: (k) => { tab = k; render(); },
     get selected() { return sel; },
     select: (id) => { sel = id; render(); },
-    get view() { return { ...view }; },
+    get view() { return { ...view, cw: canvas.width, ch: canvas.height }; },
+    get zoom() { return { z: zoom, pan: [...pan] }; },
     get preview() { return prev && { width: prev.width, height: prev.height }; },
     renderNow: () => drawNow(),
     exportBytes: async () => { const r = await encode(D(), src); return r; },

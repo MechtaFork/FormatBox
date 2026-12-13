@@ -284,3 +284,37 @@ button:disabled { opacity: 0.62; }
 }
 /* стартовый экран с четырьмя режимами выше прежнего - сверху меньше воздуха, чтобы под ним жила лента с коробкой */
 @media (min-width: 1101px) { #menu.menu-screen { padding-top: clamp(14px, 3.5vh, 60px); } }
+
+/* ── рабочее место во всё окно (П-705, планка Алексея «полноценный видео- и фоторедактор»): как монтажные программы -
+   страница не прокручивается, сверху просмотр и свойства, снизу дорожки во всю ширину; граница тянется (core/split.js).
+   На маленьком экране (< 1000 x 600) - прежняя страница с прокруткой. ── */
+.ed-vscroll { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
+.ed-fit { display: contents; }
+.ed-split { display: none; }
+@media (min-width: 1000px) and (min-height: 600px) {
+  body.ws { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+  body.ws .top, body.ws #viewEditor, body.ws #viewPhoto { width: 100%; max-width: 1920px; }
+  body.ws #viewEditor, body.ws #viewPhoto { min-height: 0; }
+  body.ws .editor { flex: 1 1 0; min-height: 0; gap: 0; }
+  body.ws .ed-top { flex: 1 1 0; min-height: 0; grid-template-columns: minmax(0, 1fr) 340px; }
+  body.ws .ed-stage { min-height: 0; padding: 14px 20px; gap: 10px; }
+  body.ws .ed-fit { display: flex; flex: 1 1 0; min-height: 0; align-items: center; justify-content: center; container-type: size; }
+  body.ws .ed-screen { max-height: none; width: min(100cqw, 100cqh * var(--ar, 1.7778)); height: auto; align-self: center; flex: none; }
+  body.ws .ed-split { display: flex; flex: none; height: 14px; align-items: center; justify-content: center; cursor: row-resize; touch-action: none; outline: none; }
+  .ed-split i { width: 56px; height: 4px; border-radius: 2px; background: var(--glass-border-strong, var(--glass-border)); transition: width 0.15s, background-color 0.15s; }
+  .ed-split:hover i, .ed-split.drag i, .ed-split:focus-visible i { width: 110px; background: var(--accent); }
+  body.ws .ed-bar { flex: none; margin-bottom: 10px; padding: 10px 20px; }
+  body.ws .ed-timeline { flex: none; height: var(--tl-h, 40%); min-height: 0; grid-template-rows: minmax(0, 1fr) auto; padding: 12px 20px 0; }
+  body.ws .ed-vscroll { min-height: 0; overflow: hidden auto; align-content: start; overscroll-behavior: contain; }
+  body.ws .ed-hbar { margin: 8px 0 12px; }
+  /* фоторедактор: холст на всё место над панелью кнопок */
+  body.ws .photo { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  body.ws .ph-top { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) 360px; }
+  body.ws .ph-stage { height: auto; min-height: 0; overflow: hidden; }
+  body.ws .ph-bar { flex: none; padding: 10px 20px; }
+}
+html[data-style="win95"] .ed-split i { border-radius: 0; background: #808080; box-shadow: 0 1px #ffffff; }
+html[data-style="mac84"] .ed-split i { border-radius: 0; background: #000000; }
+/* масштаб просмотра фоторедактора: − 100 % + 1:1 */
+.ph-zoom { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.ph-zoom .ph-zl { min-width: 70px; font-variant-numeric: tabular-nums; padding: 6px 8px; }

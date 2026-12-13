@@ -109,6 +109,8 @@ function renderModeHead() {
   const head = document.querySelector('header.top');
   if (!head) return;
   head.dataset.mode = v;
+  // видео- и фоторедактор - рабочее место во всё окно, без прокрутки страницы (на большом экране, см. modes.css)
+  document.body.classList.toggle('ws', v === 'editor' || v === 'photo');
   $('#modeName').textContent = t(`mode.${v}`);
   $('#modeSub').textContent = t(`mode.${v}.sub`);
   const ic = document.querySelector(`#menu .mode[data-mode="${v}"] .mode-ic svg`);

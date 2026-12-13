@@ -1,0 +1,235 @@
+// Законы рабочего места редакторов (П-705, Алексей 12.12: «фоторедактор и видеоредактор выглядят, будто дополнение
+// к проекту, а не отдельные режимы»; «элемент, чтобы листать дорожки ... выглядит не очень»; планка - полноценный
+// видео- и фоторедактор). Видеоредактор во всё окно без прокрутки страницы: просмотр, свойства, кнопки, дорожки и полоса
+// дорожек видны сразу; граница просмотра и дорожек тянется, помнится, ходит стрелками; много дорожек - прокрутка внутри,
+// подписи не отстают. Фоторедактор: холст на всё место, масштаб кнопками, колёсиком и клавишами, сдвиг пробелом.
+import { test, expect } from '@playwright/test';
+import { openApp, fixture } from './helpers.js';
+
+test.describe.configure({ timeout: 180_000 });
+const box = (page, sel) => page.locator(sel).evaluate((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, b: r.bottom, r: r.right }; });
+const tlh = (page) => page.locator('#edTimeline').evaluate((e) => e.getBoundingClientRect().height);
+
+async function editor(page, w, h, files = ['scenes.mp4', 'clip.mp4']) {
+  await page.setViewportSize({ width: w, height: h });
+  await openApp(page, { query: 'view=editor' });
+  if (files.length) {
+    await page.setInputFiles('#edFile', files.map(fixture));
+    await page.waitForFunction((n) => window.formatboxApp.editor.project.video.length === n, files.length, { timeout: 30000 });
+  }
+}
+
+for (const [w, h] of [[1280, 720], [1440, 900], [1920, 1080]]) {
+  test(`видеоредактор ${w}x${h}: во всё окно без прокрутки, всё видно сразу, кадр в своих пропорциях`, async ({ page }) => {
+    await editor(page, w, h);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.body.classList.contains('ws'))).toBe(true);
+    const top = await box(page, '.ed-top'), bar = await box(page, '.ed-bar'), tl = await box(page, '#edTimeline');
+    const hb = await box(page, '#edHbar'), scr = await box(page, '.ed-screen'), stage = await box(page, '.ed-stage');
+    // по порядку сверху вниз, без наложений, низ дорожек и полоса - в окне
+    expect(top.b).toBeLessThanOrEqual(bar.y + 0.5);
+    expect(bar.b).toBeLessThanOrEqual(tl.y + 0.5);
+    expect(tl.b).toBeLessThanOrEqual(h + 0.5);
+    expect(hb.y).toBeGreaterThanOrEqual(tl.y);
+    expect(hb.b).toBeLessThanOrEqual(tl.b + 0.5);
+    expect(hb.h).toBeGreaterThan(10);
+    // рабочее место шире прежней страницы (1240): на широком экране не остаётся пустых полей по бокам
+    expect(tl.w).toBeGreaterThan(Math.min(w, 1920) - 60);
+    // кадр внутри просмотра, пропорции 16:9, просмотр не ниже TOP_MIN
+    expect(scr.x).toBeGreaterThanOrEqual(stage.x - 0.5); expect(scr.r).toBeLessThanOrEqual(stage.r + 0.5);
+    expect(scr.y).toBeGreaterThanOrEqual(stage.y - 0.5); expect(scr.b).toBeLessThanOrEqual(stage.b + 0.5);
+    expect(Math.abs(scr.w / scr.h - 16 / 9)).toBeLessThan(0.02);
+    expect(top.h).toBeGreaterThanOrEqual(219);
+    // время и кнопка просмотра видны
+    const play = await box(page, '#edPlay');
+    expect(play.b).toBeLessThanOrEqual(stage.b);
+  });
+}
+
+test('кадр 9:16 в рабочем месте: высокий кадр вписан по высоте просмотра, не растянут', async ({ page }) => {
+  await editor(page, 1440, 900, ['scenes.mp4']);
+  await page.selectOption('#edAspect', '9:16');
+  await expect.poll(async () => { const s = await box(page, '.ed-screen'); return Math.abs(s.w / s.h - 9 / 16) < 0.02; }).toBe(true);
+  const s = await box(page, '.ed-screen'), fit = await box(page, '.ed-fit');
+  expect(Math.abs(s.h - fit.h)).toBeLessThan(2);
+  expect(s.b).toBeLessThanOrEqual((await box(page, '.ed-stage')).b);
+});
+
+test('граница просмотра и дорожек: тянуть мышью, помнится после перезапуска, стрелки, Home/End, двойной щелчок', async ({ page }) => {
+  await editor(page, 1440, 900);
+  const h0 = await tlh(page);
+  const sp = await box(page, '#edSplit');
+  expect(sp.h).toBeGreaterThan(8);
+  expect(await page.locator('#edSplit').evaluate((e) => getComputedStyle(e).cursor)).toBe('row-resize');
+  await page.mouse.move(sp.x + sp.w / 2, sp.y + sp.h / 2);
+  await page.mouse.down(); await page.mouse.move(sp.x + sp.w / 2, sp.y + sp.h / 2 - 120, { steps: 8 }); await page.mouse.up();
+  const h1 = await tlh(page);
+  expect(Math.abs(h1 - (h0 + 120))).toBeLessThan(3);
+  const stored = await page.evaluate(() => localStorage.getItem('fb.tlh'));
+  expect(Number(stored)).toBeGreaterThan(0);
+  // перезапуск: та же высота
+  await page.reload(); await page.waitForSelector('body[data-ready="1"]');
+  await expect.poll(() => tlh(page)).toBeGreaterThan(h1 - 3);
+  expect(Math.abs((await tlh(page)) - h1)).toBeLessThan(3);
+  // клавиши
+  await page.focus('#edSplit');
+  const a = await tlh(page);
+  await page.keyboard.press('ArrowDown');
+  expect(Math.abs((await tlh(page)) - (a - 24))).toBeLessThan(2);
+  await page.keyboard.press('End');
+  expect(Math.abs((await tlh(page)) - 150)).toBeLessThan(2);
+  await page.keyboard.press('Home');
+  const top = await box(page, '.ed-top');
+  expect(Math.abs(top.h - 220)).toBeLessThan(3);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+  // клавиши границы не уходят в клавиши монтажа (стрелка не двигает время)
+  const t0 = await page.evaluate(() => window.formatboxApp.editor.time ?? 0);
+  await page.keyboard.press('ArrowUp');
+  expect(await page.evaluate(() => window.formatboxApp.editor.time ?? 0)).toBe(t0);
+  // двойной щелчок - по умолчанию (40 % рабочего места)
+  const s2 = await box(page, '#edSplit');
+  await page.mouse.dblclick(s2.x + s2.w / 2, s2.y + s2.h / 2);
+  expect(Math.abs((await tlh(page)) - h0)).toBeLessThan(3);
+});
+
+test('окно меньше: граница остаётся в пределах (просмотр >= 220 px), дорожки не уходят за окно', async ({ page }) => {
+  await editor(page, 1440, 900);
+  await page.focus('#edSplit');
+  await page.keyboard.press('Home');
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await expect.poll(async () => (await box(page, '#edTimeline')).b).toBeLessThanOrEqual(640.5);
+  expect((await box(page, '.ed-top')).h).toBeGreaterThanOrEqual(219);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+});
+
+test('много дорожек: прокрутка внутри дорожек, подписи идут вместе с дорожками, полоса дорожек на месте', async ({ page }) => {
+  await editor(page, 1280, 720, ['scenes.mp4']);
+  for (let i = 0; i < 6; i++) await page.locator('.ed-tplus').first().click();
+  const vs = page.locator('#edVscroll');
+  await expect.poll(() => vs.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeGreaterThan(40);
+  const hb0 = await box(page, '#edHbar');
+  await vs.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await page.waitForTimeout(100);
+  // каждая подпись на одной высоте со своей дорожкой
+  const pairs = await page.evaluate(() => {
+    const L = [...document.querySelectorAll('#edLabels > *')], R = [...document.querySelectorAll('#edLanes > .ed-lane')];
+    return { n: [L.length, R.length], d: R.map((r, i) => Math.abs(r.getBoundingClientRect().top + r.getBoundingClientRect().height / 2 - (L[i].getBoundingClientRect().top + L[i].getBoundingClientRect().height / 2))) };
+  });
+  expect(pairs.n[0]).toBe(pairs.n[1]);
+  expect(Math.max(...pairs.d)).toBeLessThan(4);
+  const hb1 = await box(page, '#edHbar');
+  expect(Math.abs(hb1.y - hb0.y)).toBeLessThan(1);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+});
+
+test('маленькое окно (900x700): прежняя страница с прокруткой, границы нет', async ({ page }) => {
+  await editor(page, 900, 700, ['scenes.mp4']);
+  await expect(page.locator('#edSplit')).toBeHidden();
+  expect(await page.evaluate(() => getComputedStyle(document.body).overflowY)).not.toBe('hidden');
+});
+
+// ---------- фоторедактор ----------
+async function photo(page, w = 1440, h = 900) {
+  await page.setViewportSize({ width: w, height: h });
+  await openApp(page, { query: 'view=photo' });
+  await page.setInputFiles('#phFile', fixture('photo.jpg'));
+  await expect(page.locator('#photoRoot')).toHaveAttribute('data-loaded', 'photo.jpg');
+}
+const zl = (page) => page.locator('#phZoomFit').textContent().then((s) => parseInt(s, 10));
+const drawnView = (page) => page.evaluate(() => {
+  // где картинка на холсте: ищем по пикселям не-фон (фон холста прозрачный)
+  const c = document.querySelector('#phCanvas'), g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data;
+  let x0 = c.width, x1 = -1, y0 = c.height, y1 = -1;
+  for (let y = 0; y < c.height; y += 2) for (let x = 0; x < c.width; x += 2) if (d[(y * c.width + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return { x0, x1, y0, y1, cw: c.width, ch: c.height };
+});
+
+test('фоторедактор во всё окно: холст на всё место над кнопками, без прокрутки страницы', async ({ page }) => {
+  await photo(page, 1440, 900);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
+  const st = await box(page, '#phStage'), bar = await box(page, '.ph-bar');
+  expect(st.b).toBeLessThanOrEqual(bar.y + 0.5);
+  expect(bar.b).toBeLessThanOrEqual(900.5);
+  expect(st.h).toBeGreaterThan(900 - 300);
+  const cv = await box(page, '#phCanvas');
+  expect(cv.w).toBeGreaterThan(st.w - 30); expect(cv.h).toBeGreaterThan(st.h - 30);
+});
+
+test('масштаб фото: + и − меняют, «1:1» - 100 %, подпись - вписать; картинка по центру, пока меньше холста', async ({ page }) => {
+  await photo(page);
+  await page.click('.ph-tabs [data-tab="color"]');
+  const fit = await zl(page);
+  expect(fit).toBeGreaterThan(0); expect(fit).toBeLessThan(400);
+  const v0 = await drawnView(page);
+  expect(Math.abs((v0.x0 + v0.x1) / 2 - v0.cw / 2)).toBeLessThan(4);
+  expect(Math.abs((v0.y0 + v0.y1) / 2 - v0.ch / 2)).toBeLessThan(4);
+  await page.click('#phZoomIn');
+  expect(await zl(page)).toBeGreaterThan(fit);
+  await page.click('#phZoomOut'); await page.click('#phZoomOut');
+  expect(await zl(page)).toBeLessThan(fit);
+  await page.click('#phZoom1');
+  expect(await zl(page)).toBe(100);
+  await page.click('#phZoomFit');
+  expect(await zl(page)).toBe(fit);
+  // клавиши
+  await page.locator('#phCanvas').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('Control+Equal');
+  expect(await zl(page)).toBeGreaterThan(fit);
+  await page.keyboard.press('Control+0');
+  expect(await zl(page)).toBe(fit);
+  await page.keyboard.press('Control+1');
+  expect(await zl(page)).toBe(100);
+});
+
+test('колёсико с Ctrl: крупнее вокруг курсора (точка под курсором стоит); пробел + мышь двигает, пустых полос нет', async ({ page }) => {
+  await photo(page);
+  await page.click('.ph-tabs [data-tab="color"]');
+  const cv = await box(page, '#phCanvas');
+  // точка картинки у курсора: левая четверть
+  const ax = cv.x + cv.w * 0.3, ay = cv.y + cv.h * 0.4;
+  const v0 = await drawnView(page);
+  const k = await page.evaluate(() => { const c = document.querySelector('#phCanvas'); return c.width / c.getBoundingClientRect().width; });
+  const u0 = ((ax - cv.x) * k - v0.x0) / (v0.x1 - v0.x0);
+  await page.mouse.move(ax, ay);
+  await page.keyboard.down('Control'); await page.mouse.wheel(0, -100); await page.mouse.wheel(0, -100); await page.keyboard.up('Control');
+  await page.waitForTimeout(150);
+  const z1 = await zl(page);
+  expect(z1).toBeGreaterThan(0);
+  // после увеличения картинка шире холста: нет пустых полос по горизонтали
+  const v1 = await page.evaluate(() => window.formatboxApp.photo.view);
+  expect(v1.x).toBeLessThanOrEqual(0.5);
+  expect(v1.x + v1.w).toBeGreaterThanOrEqual(v1.cw - 0.5);
+  const u1 = ((ax - cv.x) * k - v1.x) / v1.w;
+  expect(Math.abs(u1 - u0)).toBeLessThan(0.02);
+  // пробел + левая кнопка - сдвиг
+  await page.keyboard.down('Space');
+  await expect(page.locator('#phCanvas')).toHaveCSS('cursor', 'grab');
+  await page.mouse.move(ax, ay); await page.mouse.down(); await page.mouse.move(ax + 150, ay, { steps: 5 }); await page.mouse.up();
+  await page.keyboard.up('Space');
+  const v2 = await page.evaluate(() => window.formatboxApp.photo.view);
+  expect(v2.x).toBeGreaterThan(v1.x + 50);
+  expect(v2.x).toBeLessThanOrEqual(0.5);
+  // фото не поменялось от сдвига: правок в истории нет
+  expect(await page.evaluate(() => window.formatboxApp.photo.history.past.length)).toBe(0);
+  // тянуть дальше края - картинка упирается, пустой полосы нет
+  await page.keyboard.down('Space');
+  await page.mouse.move(ax, ay); await page.mouse.down(); await page.mouse.move(ax + 3000, ay, { steps: 5 }); await page.mouse.up();
+  await page.keyboard.up('Space');
+  const v3 = await page.evaluate(() => window.formatboxApp.photo.view);
+  expect(Math.abs(v3.x)).toBeLessThan(0.5);
+});
+
+test('пробел на кнопке фоторедактора нажимает кнопку (сдвиг просмотра пробелом не отнимает клавиатуру)', async ({ page }) => {
+  await photo(page);
+  await page.focus('#phZoomIn');
+  const z0 = await zl(page);
+  await page.keyboard.press('Space');
+  expect(await zl(page)).toBeGreaterThan(z0);
+});
+
+test('без фото кнопки масштаба недоступны и подпись 100 %', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openApp(page, { query: 'view=photo' });
+  for (const id of ['#phZoomIn', '#phZoomOut', '#phZoomFit', '#phZoom1']) await expect(page.locator(id)).toBeDisabled();
+  await expect(page.locator('#phZoomFit')).toHaveText('100 %');
+});
