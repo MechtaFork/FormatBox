@@ -58,9 +58,9 @@ test('кадр 9:16 в рабочем месте: высокий кадр впи
 test('граница просмотра и дорожек: тянуть мышью, помнится после перезапуска, стрелки, Home/End, двойной щелчок', async ({ page }) => {
   await editor(page, 1440, 900);
   const h0 = await tlh(page);
-  const sp = await box(page, '#edSplit');
+  const sp = await box(page, '#edDivider');
   expect(sp.h).toBeGreaterThan(8);
-  expect(await page.locator('#edSplit').evaluate((e) => getComputedStyle(e).cursor)).toBe('row-resize');
+  expect(await page.locator('#edDivider').evaluate((e) => getComputedStyle(e).cursor)).toBe('row-resize');
   await page.mouse.move(sp.x + sp.w / 2, sp.y + sp.h / 2);
   await page.mouse.down(); await page.mouse.move(sp.x + sp.w / 2, sp.y + sp.h / 2 - 120, { steps: 8 }); await page.mouse.up();
   const h1 = await tlh(page);
@@ -72,7 +72,7 @@ test('граница просмотра и дорожек: тянуть мышь
   await expect.poll(() => tlh(page)).toBeGreaterThan(h1 - 3);
   expect(Math.abs((await tlh(page)) - h1)).toBeLessThan(3);
   // клавиши
-  await page.focus('#edSplit');
+  await page.focus('#edDivider');
   const a = await tlh(page);
   await page.keyboard.press('ArrowDown');
   expect(Math.abs((await tlh(page)) - (a - 24))).toBeLessThan(2);
@@ -87,14 +87,14 @@ test('граница просмотра и дорожек: тянуть мышь
   await page.keyboard.press('ArrowUp');
   expect(await page.evaluate(() => window.formatboxApp.editor.time ?? 0)).toBe(t0);
   // двойной щелчок - по умолчанию (40 % рабочего места)
-  const s2 = await box(page, '#edSplit');
+  const s2 = await box(page, '#edDivider');
   await page.mouse.dblclick(s2.x + s2.w / 2, s2.y + s2.h / 2);
   expect(Math.abs((await tlh(page)) - h0)).toBeLessThan(3);
 });
 
 test('окно меньше: граница остаётся в пределах (просмотр >= 220 px), дорожки не уходят за окно', async ({ page }) => {
   await editor(page, 1440, 900);
-  await page.focus('#edSplit');
+  await page.focus('#edDivider');
   await page.keyboard.press('Home');
   await page.setViewportSize({ width: 1280, height: 640 });
   await expect.poll(async () => (await box(page, '#edTimeline')).b).toBeLessThanOrEqual(640.5);
@@ -124,7 +124,7 @@ test('много дорожек: прокрутка внутри дорожек,
 
 test('маленькое окно (900x700): прежняя страница с прокруткой, границы нет', async ({ page }) => {
   await editor(page, 900, 700, ['scenes.mp4']);
-  await expect(page.locator('#edSplit')).toBeHidden();
+  await expect(page.locator('#edDivider')).toBeHidden();
   expect(await page.evaluate(() => getComputedStyle(document.body).overflowY)).not.toBe('hidden');
 });
 
@@ -232,4 +232,15 @@ test('без фото кнопки масштаба недоступны и по
   await openApp(page, { query: 'view=photo' });
   for (const id of ['#phZoomIn', '#phZoomOut', '#phZoomFit', '#phZoom1']) await expect(page.locator(id)).toBeDisabled();
   await expect(page.locator('#phZoomFit')).toHaveText('100 %');
+});
+
+test('id на странице не повторяются (13.12: граница дорожек получила id кнопки «Разрезать» - кнопка перестала гаснуть)', async ({ page }) => {
+  await editor(page, 1440, 900, ['scenes.mp4']);
+  await page.click('#tabPhoto');
+  const dup = await page.evaluate(() => {
+    const seen = new Map();
+    for (const el of document.querySelectorAll('[id]')) seen.set(el.id, (seen.get(el.id) || 0) + 1);
+    return [...seen].filter(([, n]) => n > 1).map(([id, n]) => `${id} x${n}`);
+  });
+  expect(dup).toEqual([]);
 });

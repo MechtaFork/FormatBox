@@ -143,7 +143,7 @@ export function createEditor(root, { app, t, toast }) {
       </div>
       <aside class="ed-insp surface" id="edInsp" aria-live="polite"></aside>
     </div>
-    <div class="ed-split" id="edSplit" role="separator" aria-orientation="horizontal" tabindex="0" data-tt="ed.splitTip"><i aria-hidden="true"></i></div>
+    <div class="ed-divider" id="edDivider" role="separator" aria-orientation="horizontal" tabindex="0" data-tt="ed.dividerTip"><i aria-hidden="true"></i></div>
     <div class="ed-bar surface">
       <button type="button" id="edAddMedia" class="primary">+ <span data-t="ed.addMedia"></span></button>
       <button type="button" id="edAddOverlay">+ <span data-t="ed.addOverlay"></span></button>
@@ -809,7 +809,7 @@ export function createEditor(root, { app, t, toast }) {
   // Граница просмотра и дорожек (рабочее место во всё окно, П-705): тянуть мышью, стрелки, Home/End, Enter и двойной
   // щелчок - по умолчанию. Высота дорожек хранится долей высоты рабочего места (fb.tlh): окно другого размера - та же доля.
   function wireSplit() {
-    const sp = $('#edSplit'), tl = $('#edTimeline'), bar = root.querySelector('.ed-bar');
+    const sp = $('#edDivider'), tl = $('#edTimeline'), bar = root.querySelector('.ed-bar');
     const on = () => getComputedStyle(sp).display !== 'none';
     const total = () => Math.max(0, root.clientHeight - sp.offsetHeight - bar.offsetHeight - parseFloat(getComputedStyle(bar).marginBottom || 0));
     let cur = 0;
