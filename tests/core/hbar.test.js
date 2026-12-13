@@ -27,6 +27,8 @@ test('ползунок внутри полосы, не уже MIN_THUMB; всё 
       if (want >= MIN_THUMB) assert.ok(Math.abs(th.width - want) < EPS);
     }
   }
+  // лишний 1 px от округления ширины - тоже «всё видно» (случайные размеры почти не попадают ровно в 1 px, r6)
+  for (const cw of [300, 1000.5, 2000]) assert.deepEqual(thumbOf({ scrollLeft: 0, scrollWidth: cw + 1, clientWidth: cw, bar: 400 }), { left: 0, width: 400, full: true });
 });
 
 test('ползунок у левого края при прокрутке 0 и у правого - в конце', () => {

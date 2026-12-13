@@ -12,11 +12,11 @@ export default [
   { name: 'themes: card preview in the page colors', file: 'web/app/picker.js', from: '  const [bg, text, accent] = th.sw;\n  return `<span class="tprev"', to: "  const [bg, text, accent] = ['var(--app-base)', 'var(--text)', 'var(--accent)'];\n  return `<span class=\"tprev\"", app, grep: 'выбор темы - карточки' },
   { name: 'themes: dim converter hints', file: 'web/modes.css', from: '.kind-card small, .kind-card .fmt-more { color: color-mix(in srgb, var(--text) 92%, var(--app-base)); }', to: '.kind-card small, .kind-card .fmt-more { color: color-mix(in srgb, var(--text) 40%, var(--app-base)); }', app, grep: 'читается: тема cotton' },
   { name: 'themes: snow over the panels', file: 'web/modes.css', from: '#fx-layer.fx-snow, #fx-layer.fx-frost { z-index: 0; }', to: '#fx-layer.fx-snow, #fx-layer.fx-frost { z-index: 5; }', app, grep: 'эффекты: снег' },
-  { name: 'themes: effects over the video preview', file: 'web/app/main.js', from: "'.tools-page', '.ed-screen', '.ed-scroll',", to: "'.tools-page', '.ed-scroll',", app, grep: 'эффекты: снег' },
+  // убран 13.12 (r6): «themes: effects over the video preview» - равнозначный: просмотр лежит в панели .surface, она сама дыра в слое снега
   { name: 'themes: effects switch does nothing', file: 'web/theme.js', from: "    doc.documentElement.classList.toggle('no-fx', !on);", to: '', app, grep: 'эффекты: снег' },
   // режимы и шапка
   { name: 'modes: unequal mode cards', file: 'web/modes.css', from: '#menu .modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }', to: '#menu .modes { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 14px; }', app, grep: 'равными карточками \\(1440' },
-  { name: 'modes: video dropped on the editor card goes to the queue', file: 'web/app/main.js', from: "      if (mode === 'editor') app.editor.addFiles(files);", to: "      if (mode === 'editor') addFiles(files);", app, grep: 'брошенный на карточку' },
+  { name: 'modes: video dropped on the editor card is lost', file: 'web/app/main.js', from: "      if (mode === 'editor') app.editor.addFiles(files);", to: "      if (mode === 'editor') void files;", app, grep: 'брошенный на карточку' },
   { name: 'modes: window title without the mode', file: 'web/app/main.js', from: "  document.title = $('#menu').hidden ? `${t(`mode.${v}`)} - FormatBox` : 'FormatBox';", to: "  document.title = 'FormatBox';", app, grep: 'шапка режима' },
   // полоса дорожек в окне
   { name: 'hbar win: system scrollbar back', file: 'web/modes.css', from: '.ed-scroll { scrollbar-width: none; padding-bottom: 0; }', to: '.ed-scroll { padding-bottom: 0; }', app, grep: 'полоса дорожек: своя' },

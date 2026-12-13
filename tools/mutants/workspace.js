@@ -20,16 +20,16 @@ export default [
   { name: 'ws win: workspace stays 1240 wide', file: 'web/modes.css', from: '  body.ws .top, body.ws #viewEditor, body.ws #viewPhoto { width: 100%; max-width: 1920px; }', to: '', app, grep: 'видеоредактор 1920x1080' },
   { name: 'ws win: frame stretched', file: 'web/modes.css', from: 'width: min(100cqw, 100cqh * var(--ar, 1.7778)); height: auto;', to: 'width: 100cqw; height: 100cqh;', app, grep: 'видеоредактор 1280x720' },
   { name: 'ws win: frame aspect not passed to CSS', file: 'web/app/editor.js', from: "    root.querySelector('.ed-screen').style.setProperty('--ar', String(w / hh));", to: '', app, grep: 'кадр 9:16' },
-  { name: 'ws win: no class for the workspace', file: 'web/app/main.js', from: "  document.body.classList.toggle('ws', v === 'editor' || v === 'photo');", to: '', app, grep: 'фоторедактор во всё окно' },
+  { name: 'ws win: no class for the workspace', file: 'web/app/main.js', from: "  document.body.classList.toggle('ws', v === 'editor' || v === 'photo');", to: '', app, grep: 'видеоредактор 1440x900' },
   { name: 'ws win: border height not saved', file: 'web/app/editor.js', from: "      if (save) { try { localStorage.setItem('fb.tlh',", to: "      if (false) { try { localStorage.setItem('fb.tlh',", app, grep: 'граница просмотра и дорожек' },
-  { name: 'ws win: border keys reach the editor', file: 'web/app/editor.js', from: '      e.preventDefault(); e.stopPropagation();\n      set(n, true);', to: '      set(n, true);', app, grep: 'граница просмотра и дорожек' },
+  // убран 13.12 (r6): «ws win: border keys reach the editor» - равнозначный: у монтажа нет клавиш Up/Down/Home/End/Enter, уходить некуда
   { name: 'ws win: window resize ignores the range', file: 'web/app/editor.js', from: '    new ResizeObserver(fromStore).observe(root);', to: '', app, grep: 'окно меньше' },
-  { name: 'ws win: labels scroll apart from lanes', file: 'web/modes.css', from: '.ed-vscroll { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }', to: '.ed-vscroll { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }\n#edLabels { position: sticky; top: 0; }', app, grep: 'много дорожек' },
+  // убран 13.12 (r6): «ws win: labels scroll apart from lanes» - равнозначный: sticky у столбца высотой с содержимое не сдвигается
   { name: 'ws win: tracks not scrollable inside', file: 'web/modes.css', from: '  body.ws .ed-vscroll { min-height: 0; overflow: hidden auto;', to: '  body.ws .ed-vscroll { min-height: 0; overflow: hidden;', app, grep: 'много дорожек' },
   { name: 'ws win: border shown on small screens', file: 'web/modes.css', from: '.ed-divider { display: none; }', to: '.ed-divider { display: flex; height: 14px; }', app, grep: 'маленькое окно' },
   // окно: масштаб фото
   { name: 'ws win: zoom label not updated', file: 'web/app/photo.js', from: "    $('#phZoomFit').textContent = SPL.zoomLabel(k * (prev.width / src.width));", to: '', app, grep: 'масштаб фото' },
-  { name: 'ws win: 1:1 ignores the preview copy', file: 'web/app/photo.js', from: ' * (src.width / prev.width));', to: ');', app, grep: 'масштаб фото' },
+  { name: 'ws win: 1:1 ignores the preview copy', file: 'web/app/photo.js', from: ' * (src.width / prev.width));', to: ');', app, grep: 'большое фото' },
   { name: 'ws win: ctrl+0 does nothing', file: 'web/app/photo.js', from: "(e.code === 'Digit0' || e.code === 'Numpad0')) { e.preventDefault(); zoomFit(); return; }", to: "(e.code === 'Digit0' || e.code === 'Numpad0')) { e.preventDefault(); return; }", app, grep: 'масштаб фото' },
   { name: 'ws win: wheel zooms at the center', file: 'web/app/photo.js', from: 'zoomBy(e.deltaY < 0 ? SPL.ZOOM_STEP : 1 / SPL.ZOOM_STEP, ...at(e)); return; }', to: 'zoomBy(e.deltaY < 0 ? SPL.ZOOM_STEP : 1 / SPL.ZOOM_STEP); return; }', app, grep: 'колёсико с Ctrl' },
   { name: 'ws win: space pan off', file: 'web/app/photo.js', from: "    if (!src || !(e.button === 1 || (e.button === 0 && space))) return;", to: "    if (!src || !(e.button === 1)) return;", app, grep: 'колёсико с Ctrl' },

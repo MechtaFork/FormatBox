@@ -46,6 +46,9 @@ test('сохранённая доля: туда-обратно та же выс�
     assert.ok(st > 0 && st <= 1);
     assert.ok(Math.abs(S.tlFromStored(st, total) - hgt) <= 1, JSON.stringify({ total, hgt, st }));
     assert.ok(Math.abs(S.tlFromStored(String(st), total) - hgt) <= 1, 'строка из localStorage');
+    // любая доля (0..1] из хранилища даёт высоту в пределах - окно могло стать меньше, чем при сохранении (r6)
+    const [lo0, hi0] = S.tlRange(total);
+    for (const sh of [1, 0.99, 0.95, 0.5, 0.001]) { const v = S.tlFromStored(sh, total); assert.ok(v >= lo0 && v <= hi0, JSON.stringify({ total, sh, v })); }
     // окно выше вдвое: доля та же (если влезает в пределы)
     const t2 = total * 2, h2 = S.tlFromStored(st, t2), [lo2, hi2] = S.tlRange(t2);
     assert.ok(h2 >= lo2 && h2 <= hi2);

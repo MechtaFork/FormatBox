@@ -24,6 +24,8 @@ for (const [w, h] of [[1280, 720], [1440, 900], [1920, 1080]]) {
     await editor(page, w, h);
     expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
     expect(await page.evaluate(() => document.body.classList.contains('ws'))).toBe(true);
+    // страница не прокручивается и колёсиком, даже если что-то внутри выросло (на 900x700 - наоборот, закон ниже)
+    expect(await page.evaluate(() => getComputedStyle(document.body).overflowY)).toBe('hidden');
     const top = await box(page, '.ed-top'), bar = await box(page, '.ed-bar'), tl = await box(page, '#edTimeline');
     const hb = await box(page, '#edHbar'), scr = await box(page, '.ed-screen'), stage = await box(page, '.ed-stage');
     // по порядку сверху вниз, без наложений, низ дорожек и полоса - в окне
@@ -108,6 +110,11 @@ test('много дорожек: прокрутка внутри дорожек,
   const vs = page.locator('#edVscroll');
   await expect.poll(() => vs.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeGreaterThan(40);
   const hb0 = await box(page, '#edHbar');
+  // колёсиком над подписями: дорожки прокручиваются сами (r6: scrollTop из кода двигал и overflow: hidden)
+  const lb = await box(page, '#edLabels');
+  await page.mouse.move(lb.x + lb.w / 2, Math.max(lb.y, (await box(page, '#edVscroll')).y) + 20);
+  await page.mouse.wheel(0, 3000);
+  await expect.poll(() => vs.evaluate((e) => e.scrollTop)).toBeGreaterThan(20);
   await vs.evaluate((e) => { e.scrollTop = e.scrollHeight; });
   await page.waitForTimeout(100);
   // каждая подпись на одной высоте со своей дорожкой
@@ -146,6 +153,7 @@ const drawnView = (page) => page.evaluate(() => {
 
 test('фоторедактор во всё окно: холст на всё место над кнопками, без прокрутки страницы', async ({ page }) => {
   await photo(page, 1440, 900);
+  expect(await page.evaluate(() => document.body.classList.contains('ws'))).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBeLessThanOrEqual(0);
   const st = await box(page, '#phStage'), bar = await box(page, '.ph-bar');
   expect(st.b).toBeLessThanOrEqual(bar.y + 0.5);
@@ -323,4 +331,20 @@ test('«Медиа»: отбор по виду, файлы, брошенные �
   expect((await proj(page)).v).toBe(0);
   await page.setViewportSize({ width: 900, height: 700 });
   await expect(page.locator('#edBin')).toBeHidden();
+});
+
+test('большое фото (длинная сторона 2400 > копии просмотра 1600): «1:1» - пиксель фото на пиксель экрана, подпись 100 %', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openApp(page, { query: 'view=photo' });
+  const b64 = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 2400; c.height = 1600; const g = c.getContext('2d');
+    g.fillStyle = '#3a7'; g.fillRect(0, 0, 2400, 1600); g.fillStyle = '#c33'; g.fillRect(1100, 700, 200, 200); return c.toDataURL('image/png').split(',')[1]; });
+  await page.setInputFiles('#phFile', { name: 'big.png', mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') });
+  await expect(page.locator('#photoRoot')).toHaveAttribute('data-loaded', 'big.png');
+  expect(await page.evaluate(() => window.formatboxApp.photo.preview.width)).toBeLessThan(2400);
+  await page.click('#phZoom1');
+  await expect.poll(() => zl(page)).toBe(100);
+  // пикселей экрана (CSS) на пиксель фото: масштаб копии * доля копии * CSS-ширина холста / его пиксели
+  const k = await page.evaluate(() => { const v = window.formatboxApp.photo.view, p = window.formatboxApp.photo.preview;
+    return v.k * (p.width / 2400) * (document.querySelector('#phCanvas').clientWidth / v.cw); });
+  expect(Math.abs(k - 1)).toBeLessThan(0.02);
 });
