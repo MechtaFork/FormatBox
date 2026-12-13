@@ -1,0 +1,52 @@
+// Мутанты ИИ фоторедактора (вырез фона U²-Net, увеличение Real-ESRGAN, скачивание моделей) - законы
+// tests/core/aiphoto.test.js, aimodels.test.js, aiphoto-backend.test.js, tests/app/aiphoto.spec.js, tests/web/aiphoto-web.spec.js
+const C = 'web/core/aiphoto.js', M = 'electron/backend/aimodels.js', B = 'electron/backend/aiphoto.js', W = 'web/app/photo.js';
+const tc = 'tests/core/aiphoto.test.js', tm = 'tests/core/aimodels.test.js', tb = 'tests/core/aiphoto-backend.test.js';
+export default [
+  { name: 'aip: input without mean', file: C, from: '* k - MEAN[c]) / STD[c];', to: '* k) / STD[c];', test: tc },
+  { name: 'aip: input not divided by max', file: C, from: '  const k = 1 / Math.max(max, 1e-6);', to: '  const k = 1 / 255;', test: tc },
+  { name: 'aip: alpha counted in max', file: C, from: "if ((i & 3) !== 3 && rgba[i] > max) max = rgba[i];", to: 'if (rgba[i] > max) max = rgba[i];', test: tc },
+  { name: 'aip: input channels swapped', file: C, from: 'out[c * S * S + y * S + x] = (sample(rgba, w, h, 4, c, sx, sy)', to: 'out[c * S * S + y * S + x] = (sample(rgba, w, h, 4, 2 - c, sx, sy)', test: tc },
+  { name: 'aip: input mirrored', file: C, from: '      const sx = (x + 0.5) * w / S - 0.5;', to: '      const sx = (S - x - 0.5) * w / S - 0.5;', test: tc },
+  { name: 'aip: bad image accepted', file: C, from: "  if (!(w > 0 && h > 0) || rgba.length < w * h * 4) throw new Error('bad-image');\n", to: '', test: tc },
+  { name: 'aip: mask without min', file: C, from: "      const v = (sample(pred, S, S, 1, 0, (x + 0.5) * S / w - 0.5, sy) - lo) / span;", to: "      const v = sample(pred, S, S, 1, 0, (x + 0.5) * S / w - 0.5, sy) / span;", test: tc },
+  { name: 'aip: flat output full', file: C, from: '  const span = hi - lo > 1e-9 ? hi - lo : 1;', to: '  const span = hi - lo > 1e-9 ? hi - lo : 1e-12;', test: tc },
+  { name: 'aip: mask inverted', file: C, from: '      out[y * w + x] = Math.round(Math.max(0, Math.min(1, v)) * 255);', to: '      out[y * w + x] = 255 - Math.round(Math.max(0, Math.min(1, v)) * 255);', test: tc },
+  { name: 'aip: halve takes one pixel', file: C, from: "out[(y * W + x) * 4 + c] = (rgba[i] + rgba[i + 4] + rgba[i + w * 4] + rgba[i + w * 4 + 4] + 2) >> 2;", to: 'out[(y * W + x) * 4 + c] = rgba[i];', test: tc },
+  { name: 'aip: halve no rounding', file: C, from: 'rgba[i + w * 4 + 4] + 2) >> 2;', to: 'rgba[i + w * 4 + 4]) >> 2;', test: tc },
+  { name: 'aip: esrgan first percent', file: C, from: '  while ((m = re.exec(String(text)))) v = Math.min(1, +m[1] / 100);', to: '  while ((m = re.exec(String(text)))) { v = Math.min(1, +m[1] / 100); break; }', test: tc },
+  { name: 'aip: any cut mode', file: C, from: "export const cutMode = (m) => (CUT_MODES.includes(m) ? m : 'simple');", to: "export const cutMode = (m) => m || 'simple';", test: tc },
+  { name: 'aim: hash not checked', file: M, from: "  if (sum !== m.sha256) { rmQuiet(part); throw fail('bad-hash', `bad-hash: ${sum}`); }\n", to: '', test: tm },
+  { name: 'aim: short accepted', file: M, from: "  if (got !== m.size) { rmQuiet(part); throw fail('bad-size', `bad-size: ${got} != ${m.size}`); }\n", to: '', test: tm },
+  { name: 'aim: oversize streamed', file: M, from: "      if (got > m.size) throw fail('bad-size', `bad-size: > ${m.size}`);\n", to: '', test: tm },
+  { name: 'aim: part kept on error', file: M, from: '    fs.closeSync(fd); rmQuiet(part);\n    reader.cancel()', to: '    fs.closeSync(fd);\n    reader.cancel()', test: tm },
+  { name: 'aim: ready without mark', file: M, from: "  if (ok !== m.sha256) return 'broken';\n", to: '', test: tm },
+  { name: 'aim: ready any size', file: M, from: "  if (st.size !== m.size) return 'broken';\n", to: '', test: tm },
+  { name: 'aim: leftover part missing', file: M, from: "  if (!st) return fs.existsSync(`${f}.part`) ? 'broken' : 'missing';", to: "  if (!st) return 'missing';", test: tm },
+  { name: 'aim: unpacked not checked', file: M, from: "  if (m.unzip && !m.unzip.files.every((x) => fs.existsSync(path.join(dir, m.unzip.dir, x)))) return 'broken';\n", to: '', test: tm },
+  { name: 'aim: archive gap ignored', file: M, from: "    if (!data) throw fail('bad-archive', `bad-archive: ${name}`);", to: '    if (!data) continue;', test: tm },
+  { name: 'aim: cancel as offline', file: M, from: "    if (signal?.aborted) throw fail('canceled');\n    throw fail('offline'", to: "    throw fail('offline'", test: tm },
+  { name: 'aim: stream not closed', file: M, from: '    reader.cancel().catch(() => {});', to: '', test: tm },
+  { name: 'aim: no progress', file: M, from: '      progress(got / m.size, got, m.size);\n', to: '', test: tm },
+  { name: 'aim: http error passes', file: M, from: "  if (!res.ok || !res.body) throw fail('http', `http ${res.status}`);", to: "  if (!res.body) throw fail('http', `http ${res.status}`);", test: tm },
+  { name: 'aim: wrong esrgan url', file: M, from: "url: 'https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/", to: "url: 'https://example.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/", test: tm },
+  { name: 'aib: anime model', file: B, from: "'-n', 'realesrgan-x4plus', '-s', '4'", to: "'-n', 'realesrgan-x4plus-anime', '-s', '4'", test: tb },
+  { name: 'aib: scale 2', file: B, from: "'-n', 'realesrgan-x4plus', '-s', '4'", to: "'-n', 'realesrgan-x4plus', '-s', '2'", test: tb },
+  { name: 'aib: temp left', file: B, from: '    fs.rmSync(tmp, { recursive: true, force: true });\n  }\n}', to: '  }\n}', test: tb },
+  { name: 'aib: cancel not killing', file: B, from: "      const kill = () => child.kill('SIGKILL');\n      signal?.addEventListener('abort', kill, { once: true });\n      const eat = (b)", to: "      const kill = () => {};\n      const eat = (b)", test: tb },
+  { name: 'aib: failure ok', file: B, from: "        else if (code === 0 && fs.existsSync(out)) resolve();", to: '        else if (fs.existsSync(out) || code !== 0) resolve();', test: tb },
+  { name: 'aib: wrong output map', file: B, from: '  const d0 = out[s.outputNames[0]];', to: '  const d0 = out[s.outputNames[s.outputNames.length - 1]];', test: tb },
+];
+const pc = 'tests/app/aiphoto.spec.js', pcCfg = 'playwright.app.config.js';
+export const windowMutants = [
+  { name: 'aip pc: retry loop', file: W, from: '      if (!(await aiEnsure(model))) { aiBlocked.add(model); return null; }', to: '      if (!(await aiEnsure(model))) return null;', app: pc, config: pcCfg, grep: 'без сети' },
+  { name: 'aip pc: default simple', file: W, from: "return { cut: 'ai', up: true, ...JSON.parse(", to: "return { cut: 'simple', up: true, ...JSON.parse(", app: pc, config: pcCfg, grep: 'первое включение' },
+  { name: 'aip pc: job box stays', file: W, from: "    }).finally(() => { aiJob = null; aiGetting = null; showAiJob(); render(); });", to: "    }).finally(() => { aiGetting = null; render(); });", app: pc, config: pcCfg, grep: 'первое включение' },
+  { name: 'aip pc: no progress shown', file: W, from: "  window.formatbox?.onProgress?.(({ id, p }) => { if (aiJob && aiJob.id === id) { aiJob.p = p; showAiJob(); } });", to: '', app: pc, config: pcCfg, grep: 'первое включение' },
+  { name: 'aip pc: cancel dead', file: W, from: "  $('#phAiCancel').addEventListener('click', () => { if (aiJob) window.formatbox.cancel(aiJob.id); });", to: '', app: pc, config: pcCfg, grep: 'Отмена' },
+  { name: 'aip pc: export ignores ai mask', file: W, from: '    const c = renderFull(d, im, await maskReady(d, im));', to: '    const c = renderFull(d, im);', app: pc, config: pcCfg, grep: 'первое включение' },
+  { name: 'aip pc: error silent', file: W, from: "      if (aiNote) box.append(el('p', 'ed-ai-warn', aiNote));\n    } else if (tab === 'layers')", to: "    } else if (tab === 'layers')", app: pc, config: pcCfg, grep: 'битый файл' },
+  { name: 'aip pc: upscale skipped', file: W, from: "    if (exp.long === 'x2' && desk() && aiPref.up) out = (await aiUpscale2(c)) || c;", to: '', app: pc, config: pcCfg, grep: 'Увеличить ×2' },
+  { name: 'aip pc: upscale no halve', file: W, from: '      const half = AI.halve(bg.getImageData(0, 0, big.width, big.height).data, big.width, big.height);', to: '      const half = { data: bg.getImageData(0, 0, big.width, big.height).data, width: big.width, height: big.height };', app: pc, config: pcCfg, grep: 'Увеличить ×2' },
+  { name: 'aip win: web shows ai mode', file: W, from: '  const desk = () => Boolean(app.platform.desktop && window.formatbox?.aiInfo);', to: '  const desk = () => true;', app: 'tests/web/aiphoto-web.spec.js', grep: 'ПК-версии' },
+];

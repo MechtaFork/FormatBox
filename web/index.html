@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Только свои файлы: даже внедрённый в документ текст не загрузит чужой код (wasm - ffmpeg, manifold, 7-Zip) -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>FormatBox</title>
+<meta name="description" content="FormatBox: video, audio, images, documents, archives and 3D in one converter, offline in the browser">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="themes.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="modes.css">
+<link rel="stylesheet" href="presentation.css">
+<script src="coi-sw.js"></script>
+<script src="theme.js" data-key="fb.theme"></script>
+</head>
+<body>
+<section id="menu" class="menu-screen" aria-labelledby="menuTitle" hidden>
+  <canvas id="menuScene" aria-hidden="true"></canvas>
+  <div class="menu-card glass surface">
+    <div class="menu-top">
+      <div class="menu-brand">
+        <img src="icon.svg" alt="" width="64" height="64">
+        <div>
+          <h1 id="menuTitle">FormatBox</h1>
+          <p class="menu-tagline" data-i18n="app.tagline"></p>
+        </div>
+      </div>
+      <div class="menu-prefs">
+        <select id="menuTheme" class="sr-only theme-src" data-i18n-title="theme" tabindex="-1" aria-hidden="true"></select><button type="button" id="menuThemeBtn" class="theme-btn" aria-haspopup="dialog" aria-expanded="false"></button>
+        <div class="seg" role="group" data-i18n-title="lang"><button type="button" data-lang="ru">RU</button><button type="button" data-lang="en">EN</button></div>
+        <button type="button" id="menuHelp" class="icon" data-i18n-title="help">?</button>
+      </div>
+    </div>
+    <nav class="modes" data-i18n-title="menu.modes">
+      <button type="button" id="menuStart" class="mode" data-mode="convert"><span class="mode-art art-convert" aria-hidden="true"><i class="f1"><em>MOV</em></i><i class="arr"></i><i class="f2"><em>MP4</em></i></span><span class="mode-head"><span class="mode-ic" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 30 30"><path d="M5 10h17l-4-4M25 20H8l4 4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b data-i18n="mode.convert"></b><small data-i18n="mode.convert.line"></small></span><span class="mode-feats" data-i18n="mode.convert.feats"></span><span class="mode-go"><span data-i18n="menu.open"></span> <span aria-hidden="true">→</span></span></button>
+      <button type="button" id="menuEditor" class="mode" data-mode="editor"><span class="mode-art art-editor" aria-hidden="true"><i class="scr"></i><i class="tr t1"><s></s><s></s><s></s></i><i class="tr t2"><s></s></i><i class="tr t3"><s></s><s></s></i><i class="ph"></i></span><span class="mode-head"><span class="mode-ic" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 30 30"><rect x="3" y="6" width="24" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12.5 11v8l6.5-4z" fill="currentColor"/><path d="M3 11h3M3 19h3M24 11h3M24 19h3" stroke="currentColor" stroke-width="2"/></svg></span><b data-i18n="mode.editor"></b><small data-i18n="mode.editor.line"></small></span><span class="mode-feats" data-i18n="mode.editor.feats"></span><span class="mode-go"><span data-i18n="menu.open"></span> <span aria-hidden="true">→</span></span></button>
+      <button type="button" id="menuPhoto" class="mode" data-mode="photo"><span class="mode-art art-photo" aria-hidden="true"><i class="pic"><s></s></i><i class="crop"></i><i class="sl s1"><b></b></i><i class="sl s2"><b></b></i></span><span class="mode-head"><span class="mode-ic" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 30 30"><rect x="3" y="6" width="24" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="11" cy="12.5" r="2.4" fill="currentColor"/><path d="M5 22l7-6 4 3.5 4-4.5 6 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg></span><b data-i18n="mode.photo"></b><small data-i18n="mode.photo.line"></small></span><span class="mode-feats" data-i18n="mode.photo.feats"></span><span class="mode-go"><span data-i18n="menu.open"></span> <span aria-hidden="true">→</span></span></button>
+      <button type="button" id="menuTools" class="mode" data-mode="tools"><span class="mode-art art-tools" aria-hidden="true"><i class="cube"></i><i class="tg">Discord</i><i class="tg">3D</i></span><span class="mode-head"><span class="mode-ic" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 30 30"><path d="M15 3l10 5.5v13L15 27 5 21.5v-13z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M5 8.5L15 14l10-5.5M15 14v13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg></span><b data-i18n="mode.tools"></b><small data-i18n="mode.tools.line"></small></span><span class="mode-feats" data-i18n="mode.tools.feats"></span><span class="mode-go"><span data-i18n="menu.open"></span> <span aria-hidden="true">→</span></span></button>
+    </nav>
+    <div class="home-main">
+      <div id="menuDrop" class="hero-drop" tabindex="0">
+        <svg class="hero-icon" width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><rect x="9" y="5" width="32" height="42" rx="6" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M33 5v9a3 3 0 0 0 3 3h5" fill="none" stroke="currentColor" stroke-width="2.6"/><circle cx="41" cy="41" r="11" style="fill:var(--accent)"/><path d="M41 35v12M35 41h12" style="stroke:var(--on-accent)" stroke-width="2.8" stroke-linecap="round"/></svg>
+        <b class="hero-title" data-i18n="home.dropQuick"></b>
+        <span class="dim" data-i18n="home.or"></span>
+        <button type="button" id="menuAdd" class="primary big" data-i18n="home.pick"></button>
+        <small class="dim hero-note" data-i18n="home.private"></small>
+      </div>
+      <div class="home-side">
+        <div class="convert-line"><span data-i18n="home.convert"></span> <span class="slot" id="homeFromSlot"></span> <span class="nowrap"><span data-i18n="home.into"></span> <span class="slot" id="homeToSlot"></span></span></div>
+        <div class="popular"><span class="dim" data-i18n="home.popular"></span><div id="popular" class="chips"></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<header class="top glass">
+  <button type="button" id="brandBtn" class="brand" data-i18n-title="menu.back"><img src="icon.svg" alt="" width="28" height="28"><b>FormatBox</b></button>
+  <div class="mode-id" aria-live="polite"><span class="mode-badge" id="modeBadge" aria-hidden="true"></span><span class="mode-names"><b id="modeName"></b><small id="modeSub"></small></span></div>
+  <span class="grow"></span>
+  <nav class="tabs mode-switch" role="tablist" data-i18n-title="menu.switch">
+    <button type="button" role="tab" id="tabConvert" data-view="convert"><span class="ms-ic" aria-hidden="true"></span><span class="ms-l" data-i18n="nav.convert"></span></button>
+    <button type="button" role="tab" id="tabEditor" data-view="editor"><span class="ms-ic" aria-hidden="true"></span><span class="ms-l" data-i18n="nav.editor"></span></button>
+    <button type="button" role="tab" id="tabPhoto" data-view="photo"><span class="ms-ic" aria-hidden="true"></span><span class="ms-l" data-i18n="nav.photo"></span></button>
+    <button type="button" role="tab" id="toolsBtn" data-view="tools"><span class="ms-ic" aria-hidden="true"></span><span class="ms-l" data-i18n="nav.tools"></span></button>
+  </nav>
+  <input id="fileInput" type="file" multiple hidden>
+  <select id="themeSel" class="sr-only theme-src" data-i18n-title="theme" tabindex="-1" aria-hidden="true"></select><button type="button" id="themeBtn" class="theme-btn" aria-haspopup="dialog" aria-expanded="false"></button>
+  <select id="langSel" data-i18n-title="lang">
+    <option value="ru">Русский</option>
+    <option value="en">English</option>
+  </select>
+  <button type="button" id="helpBtn" class="icon" data-i18n-title="help">?</button>
+</header>
+
+<main id="viewConvert" class="view">
+  <section id="drop" class="drop surface" tabindex="0">
+    <svg class="hero-icon" width="44" height="44" viewBox="0 0 56 56" aria-hidden="true"><rect x="9" y="5" width="32" height="42" rx="6" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M33 5v9a3 3 0 0 0 3 3h5" fill="none" stroke="currentColor" stroke-width="2.6"/><circle cx="41" cy="41" r="11" style="fill:var(--accent)"/><path d="M41 35v12M35 41h12" style="stroke:var(--on-accent)" stroke-width="2.8" stroke-linecap="round"/></svg>
+    <span class="drop-text" data-i18n="home.drop"></span>
+    <button type="button" id="addFiles" class="primary" data-i18n="home.pick"></button>
+    <div class="convert-line drop-line"><span data-i18n="home.convert"></span> <span class="slot" id="dropFromSlot"></span> <span class="nowrap"><span data-i18n="home.into"></span> <span class="slot" id="dropToSlot"></span></span></div>
+  </section>
+  <section class="convert-home" id="convertHome"><h2 data-i18n="home.what"></h2><div class="kind-grid" id="kindGrid"></div><div class="home-pop"><span class="dim" data-i18n="home.popular"></span><div id="popular2" class="chips"></div></div><p class="home-private dim"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 2.5 3.8v3.7c0 3.2 2.3 6 5.5 7 3.2-1 5.5-3.8 5.5-7V3.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m5.6 8 1.7 1.7 3.2-3.4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span data-i18n="home.private"></span></p></section>
+  <section class="queue surface glass" id="queueBox">
+    <div class="q-head"><h2 data-i18n="q.title"></h2><span id="qCount" class="dim"></span><span class="grow"></span><span class="dim q-allto" data-i18n="q.allTo"></span><span class="slot" id="allToSlot"></span></div>
+    <ul id="queue"></ul>
+    <p id="queueEmpty" class="dim" data-i18n="queue.empty"></p>
+    <div class="q-foot">
+      <span id="outInfo" class="dim"></span>
+      <button id="outPick" data-i18n="out.pick" hidden></button>
+      <button id="outReset" data-i18n="out.reset" hidden></button>
+      <span class="grow"></span>
+      <button id="clearDone" data-i18n="clearDone"></button>
+      <button id="cancelAll" data-i18n="cancelAll"></button>
+      <button id="startAll" class="primary big" data-i18n="q.convertAll"></button>
+    </div>
+  </section>
+</main>
+
+<main id="viewTools" class="view" hidden><div id="toolsPage" class="tools-page"></div></main>
+<main id="viewEditor" class="view" hidden><div id="editorRoot" class="editor"></div></main>
+<main id="viewPhoto" class="view" hidden><div id="photoRoot" class="photo"></div></main>
+
+<dialog id="text3dDlg" class="glass form-dlg">
+  <form method="dialog">
+    <h3 data-i18n="text3d.title"></h3>
+    <label class="stack"><span data-i18n="text3d.text"></span><input id="text3dText" value="FormatBox"></label>
+    <label class="stack"><span data-i18n="opt.heightMm"></span><input id="text3dHeight" type="number" value="10" min="2" max="200"></label>
+    <div class="row"><button value="cancel" data-i18n="cancel"></button><button id="text3dMake" value="ok" class="primary" data-i18n="text3d.make"></button></div>
+  </form>
+</dialog>
+
+<dialog id="helpDlg" class="help glass" aria-labelledby="helpTitle">
+  <div class="help-head"><h2 id="helpTitle" class="help-title"></h2><button type="button" id="helpClose"></button></div>
+  <div class="help-tocbar"><nav class="help-toc"></nav><button type="button" class="help-more" data-i18n-title="help.more" hidden>›</button></div>
+  <div class="help-body" tabindex="0"></div>
+</dialog>
+
+<div id="toast" class="toast glass" hidden></div>
+<script type="module" src="app/main.js"></script>
+</body>
+</html>
