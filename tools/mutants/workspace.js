@@ -4,7 +4,7 @@ const core = 'tests/core/split.test.js';
 const F = 'web/core/split.js';
 export default [
   // ядро
-  { name: 'ws: preview may shrink below TOP_MIN', file: F, from: '  const hi = Math.max(TL_MIN, t - TOP_MIN);', to: '  const hi = Math.max(TL_MIN, t);', test: core },
+  { name: 'ws: preview may shrink below TOP_MIN', file: F, from: '  const hi = Math.floor(Math.max(TL_MIN, t - TOP_MIN));', to: '  const hi = Math.floor(Math.max(TL_MIN, t));', test: core },
   { name: 'ws: stored share ignores the range', file: F, from: '  return Math.round(clamp(s * (num(total) || 0), lo, hi));', to: '  return Math.round(s * (num(total) || 0));', test: core },
   { name: 'ws: garbage share is used', file: F, from: '  if (!(s > 0 && s <= 1)) return tlDefault(total);', to: '  if (!(s > 0)) return tlDefault(total);', test: core },
   { name: 'ws: drag goes the wrong way', file: F, from: 'return Math.round(clamp((num(h0) || 0) - (num(dy) || 0), lo, hi)); };', to: 'return Math.round(clamp((num(h0) || 0) + (num(dy) || 0), lo, hi)); };', test: core },
@@ -33,7 +33,7 @@ export default [
   { name: 'ws win: ctrl+0 does nothing', file: 'web/app/photo.js', from: "(e.code === 'Digit0' || e.code === 'Numpad0')) { e.preventDefault(); zoomFit(); return; }", to: "(e.code === 'Digit0' || e.code === 'Numpad0')) { e.preventDefault(); return; }", app, grep: 'масштаб фото' },
   { name: 'ws win: wheel zooms at the center', file: 'web/app/photo.js', from: 'zoomBy(e.deltaY < 0 ? SPL.ZOOM_STEP : 1 / SPL.ZOOM_STEP, ...at(e)); return; }', to: 'zoomBy(e.deltaY < 0 ? SPL.ZOOM_STEP : 1 / SPL.ZOOM_STEP); return; }', app, grep: 'колёсико с Ctrl' },
   { name: 'ws win: space pan off', file: 'web/app/photo.js', from: "    if (!src || !(e.button === 1 || (e.button === 0 && space))) return;", to: "    if (!src || !(e.button === 1)) return;", app, grep: 'колёсико с Ctrl' },
-  { name: 'ws win: space steals buttons', file: 'web/app/photo.js', from: "    if (e.code === 'Space' && src && (e.target === document.body || e.target === canvas)) {", to: "    if (e.code === 'Space' && src) {", app, grep: 'пробел на кнопке' },
+  { name: 'ws win: space steals buttons', file: 'web/app/photo.js', from: "    if (e.code === 'Space' && src && (overCanvas || e.target === document.body || e.target === canvas)) {", to: "    if (e.code === 'Space' && src) {", app, grep: 'пробел на кнопке' },
   { name: 'ws win: zoom buttons live without a photo', file: 'web/app/photo.js', from: "    for (const id of ['#phZoomIn', '#phZoomOut', '#phZoomFit', '#phZoom1']) $(id).disabled = !src;\n", to: '', app, grep: 'без фото кнопки масштаба' },
   // повторы
   { name: 'ws win: divider takes the Cut button id', file: 'web/app/editor.js', from: '<div class="ed-divider" id="edDivider" role="separator"', to: '<div class="ed-divider" id="edSplit" role="separator"', app, grep: 'id на странице не повторяются' },

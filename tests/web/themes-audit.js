@@ -100,6 +100,15 @@ export function textAudit(opts) {
     if (r.width < 1 || r.height < 1 || r.right < 0 || r.bottom < 0 || r.left > vw || r.top > vh) return;
     const cs = getComputedStyle(el);
     if (cs.visibility === 'hidden') return;
+    // надпись, обрезанная прокручиваемым предком (дорожки рабочего места прокручиваются внутри, 13.12): середина вне
+    // видимой части предка - не видна, не проверяется (elementFromPoint там отдаёт самого предка - раньше считалось «видна»)
+    { const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const s = getComputedStyle(a);
+        if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+        const q = a.getBoundingClientRect();
+        if (cx < q.left || cx > q.right || cy < q.top || cy > q.bottom) return;
+      } }
     // надпись, закрытая другим элементом (уехала под полосу вкладок при прокрутке), не видна - не проверяется (12.12)
     { const top = document.elementFromPoint(Math.min(vw - 1, Math.max(0, r.left + r.width / 2)), Math.min(vh - 1, Math.max(0, r.top + r.height / 2)));
       if (top && top !== el && !el.contains(top) && !top.contains(el)) return; }

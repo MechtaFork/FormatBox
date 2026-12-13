@@ -15,7 +15,8 @@ test('пределы дорожек: lo <= hi, дорожки >= TL_MIN; мес�
     const total = r() < 0.1 ? r() * 300 : 200 + r() * 1600;
     const [lo, hi] = S.tlRange(total);
     assert.ok(lo <= hi, JSON.stringify({ total, lo, hi }));
-    assert.equal(hi, Math.max(S.TL_MIN, total - S.TOP_MIN));
+    assert.equal(hi, Math.floor(Math.max(S.TL_MIN, total - S.TOP_MIN)));
+    assert.ok(Number.isInteger(lo) && Number.isInteger(hi));
     assert.equal(lo, S.TL_MIN);
     if (total >= S.TL_MIN + S.TOP_MIN) assert.ok(total - hi >= S.TOP_MIN - EPS);
   }

@@ -25,7 +25,8 @@ export function dupKeys(src) {
 test('словари подписей без повторённых ключей (и словари действительно найдены)', () => {
   for (const f of FILES) {
     const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
-    assert.equal([...src.matchAll(/^(?:export )?const ([A-Z]\w*) = \{/gm)].length, 2, f);
+    const names = [...src.matchAll(/^(?:export )?const ([A-Z]\w*) = \{/gm)].map((m) => m[1]);
+    assert.ok(names.filter((n) => /^(RU|EN)2?$/.test(n)).length === 2, `${f}: ${names}`);
     assert.deepEqual(dupKeys(src), [], f);
   }
 });

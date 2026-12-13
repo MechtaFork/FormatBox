@@ -112,7 +112,7 @@ test('много дорожек: прокрутка внутри дорожек,
   await page.waitForTimeout(100);
   // каждая подпись на одной высоте со своей дорожкой
   const pairs = await page.evaluate(() => {
-    const L = [...document.querySelectorAll('#edLabels > *')], R = [...document.querySelectorAll('#edLanes > .ed-lane')];
+    const L = [...document.querySelectorAll('#edLabels > :not(.ed-tadd)')], R = [...document.querySelectorAll('#edLanes > .ed-lane')];
     return { n: [L.length, R.length], d: R.map((r, i) => Math.abs(r.getBoundingClientRect().top + r.getBoundingClientRect().height / 2 - (L[i].getBoundingClientRect().top + L[i].getBoundingClientRect().height / 2))) };
   });
   expect(pairs.n[0]).toBe(pairs.n[1]);
@@ -163,22 +163,23 @@ test('масштаб фото: + и − меняют, «1:1» - 100 %, подп�
   const v0 = await drawnView(page);
   expect(Math.abs((v0.x0 + v0.x1) / 2 - v0.cw / 2)).toBeLessThan(4);
   expect(Math.abs((v0.y0 + v0.y1) / 2 - v0.ch / 2)).toBeLessThan(4);
+  // подпись обновляется в кадре перерисовки - ждём её
   await page.click('#phZoomIn');
-  expect(await zl(page)).toBeGreaterThan(fit);
+  await expect.poll(() => zl(page)).toBeGreaterThan(fit);
   await page.click('#phZoomOut'); await page.click('#phZoomOut');
-  expect(await zl(page)).toBeLessThan(fit);
+  await expect.poll(() => zl(page)).toBeLessThan(fit);
   await page.click('#phZoom1');
-  expect(await zl(page)).toBe(100);
+  await expect.poll(() => zl(page)).toBe(100);
   await page.click('#phZoomFit');
-  expect(await zl(page)).toBe(fit);
+  await expect.poll(() => zl(page)).toBe(fit);
   // клавиши
   await page.locator('#phCanvas').click({ position: { x: 5, y: 5 } });
   await page.keyboard.press('Control+Equal');
-  expect(await zl(page)).toBeGreaterThan(fit);
+  await expect.poll(() => zl(page)).toBeGreaterThan(fit);
   await page.keyboard.press('Control+0');
-  expect(await zl(page)).toBe(fit);
+  await expect.poll(() => zl(page)).toBe(fit);
   await page.keyboard.press('Control+1');
-  expect(await zl(page)).toBe(100);
+  await expect.poll(() => zl(page)).toBe(100);
 });
 
 test('колёсико с Ctrl: крупнее вокруг курсора (точка под курсором стоит); пробел + мышь двигает, пустых полос нет', async ({ page }) => {
@@ -206,6 +207,7 @@ test('колёсико с Ctrl: крупнее вокруг курсора (то
   await expect(page.locator('#phCanvas')).toHaveCSS('cursor', 'grab');
   await page.mouse.move(ax, ay); await page.mouse.down(); await page.mouse.move(ax + 150, ay, { steps: 5 }); await page.mouse.up();
   await page.keyboard.up('Space');
+  await page.waitForTimeout(150);
   const v2 = await page.evaluate(() => window.formatboxApp.photo.view);
   expect(v2.x).toBeGreaterThan(v1.x + 50);
   expect(v2.x).toBeLessThanOrEqual(0.5);
@@ -215,6 +217,7 @@ test('колёсико с Ctrl: крупнее вокруг курсора (то
   await page.keyboard.down('Space');
   await page.mouse.move(ax, ay); await page.mouse.down(); await page.mouse.move(ax + 3000, ay, { steps: 5 }); await page.mouse.up();
   await page.keyboard.up('Space');
+  await page.waitForTimeout(150);
   const v3 = await page.evaluate(() => window.formatboxApp.photo.view);
   expect(Math.abs(v3.x)).toBeLessThan(0.5);
 });
@@ -224,7 +227,7 @@ test('пробел на кнопке фоторедактора нажимает
   await page.focus('#phZoomIn');
   const z0 = await zl(page);
   await page.keyboard.press('Space');
-  expect(await zl(page)).toBeGreaterThan(z0);
+  await expect.poll(() => zl(page)).toBeGreaterThan(z0);
 });
 
 test('без фото кнопки масштаба недоступны и подпись 100 %', async ({ page }) => {
@@ -281,7 +284,8 @@ test('«Медиа»: перетащить на дорожку «поверх» 
   await editor(page, 1440, 900, ['scenes.mp4']);
   await page.locator('.ed-tplus[data-kind="overlay"]').click();
   await page.setInputFiles('#edBinFile', [fixture('photo.jpg'), fixture('tone.wav')]);
-  await expect(page.locator('#edBinList .ed-bin-item')).toHaveCount(2);
+  // scenes.mp4 тоже в «Медиа»: всё открытое через «Видео и фото» попадает и туда
+  await expect(page.locator('#edBinList .ed-bin-item')).toHaveCount(3);
   const lane = page.locator('#edLanes .ed-lane[data-kind="overlay"]');
   const lb = await lane.boundingBox();
   await page.locator('#edBinList .ed-bin-item[title="photo.jpg"]').dragTo(lane, { targetPosition: { x: lb.width * 0.4, y: lb.height / 2 } });

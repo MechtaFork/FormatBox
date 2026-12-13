@@ -350,7 +350,7 @@ export function createPhoto(root, { app, t, toast }) {
   // ---------- просмотр ----------
   let view = { x: 0, y: 0, w: 1, h: 1, k: 1 };    // где картинка на холсте и масштаб
   // масштаб просмотра (доля от вписанного) и сдвиг; img - размер показанной картинки (для масштаба кнопками и колёсиком)
-  let zoom = 1, pan = [0, 0], img = [1, 1], space = false;
+  let zoom = 1, pan = [0, 0], img = [1, 1], space = false, overCanvas = false;
   let raf = 0;
   const draw = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; drawNow(); }); };
   function drawNow() {
@@ -791,13 +791,16 @@ export function createPhoto(root, { app, t, toast }) {
     if (root.closest('[hidden]') || root.offsetParent === null) return;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     const ctrl = e.ctrlKey || e.metaKey;
-    if (e.code === 'Space' && src && (e.target === document.body || e.target === canvas)) { e.preventDefault(); if (!space) { space = true; canvas.style.cursor = 'grab'; } return; }
+    // пробел - сдвиг, когда мышь над фото или фокус ни на чём; на кнопке без мыши над фото пробел нажимает кнопку
+    if (e.code === 'Space' && src && (overCanvas || e.target === document.body || e.target === canvas)) { e.preventDefault(); if (!space) { space = true; canvas.style.cursor = 'grab'; } return; }
     if (ctrl && src && (e.code === 'Digit0' || e.code === 'Numpad0')) { e.preventDefault(); zoomFit(); return; }
     if (ctrl && src && (e.code === 'Digit1' || e.code === 'Numpad1')) { e.preventDefault(); zoomActual(); return; }
     if (ctrl && src && (e.code === 'Equal' || e.code === 'NumpadAdd')) { e.preventDefault(); zoomBy(SPL.ZOOM_STEP); return; }
     if (ctrl && src && (e.code === 'Minus' || e.code === 'NumpadSubtract')) { e.preventDefault(); zoomBy(1 / SPL.ZOOM_STEP); return; }
     if (ctrl && e.code === 'KeyZ' && !e.shiftKey) { e.preventDefault(); h = T.undo(h); render(); } else if (ctrl && (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey))) { e.preventDefault(); h = T.redo(h); render(); } else if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); apply(PH.removeLayer(D(), sel)); } else if (e.key === 'Escape' && (sel || tool !== 'select')) { sel = null; tool = 'select'; render(); }
   });
+  canvas.addEventListener('pointerenter', () => { overCanvas = true; });
+  canvas.addEventListener('pointerleave', () => { overCanvas = false; });
   document.addEventListener('keyup', (e) => { if (e.code === 'Space' && space) { space = false; render(); } });
   addEventListener('blur', () => { if (space) { space = false; render(); } });
   $('#phZoomIn').addEventListener('click', () => zoomBy(SPL.ZOOM_STEP));

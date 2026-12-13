@@ -12,12 +12,12 @@ export const TL_SHARE = 0.4;     // по умолчанию дорожки - 40 
 export const KEY_STEP = 24;      // шаг стрелки по границе, px (Shift - втрое)
 
 /**
- * Пределы высоты дорожек при высоте рабочего места total (без панели кнопок): [lo, hi]. Места мало на обоих -
+ * Пределы высоты дорожек при высоте рабочего места total (без панели кнопок): [lo, hi], целые px. Места мало на обоих -
  * дорожки получают своё TL_MIN, просмотр - остаток (lo = hi).
  */
 export function tlRange(total) {
   const t = Math.max(0, num(total) || 0);
-  const hi = Math.max(TL_MIN, t - TOP_MIN);
+  const hi = Math.floor(Math.max(TL_MIN, t - TOP_MIN));   // целые px: округление не выводит за предел
   return [Math.min(TL_MIN, hi), hi];
 }
 

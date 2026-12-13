@@ -136,9 +136,11 @@ test('слои: «+ Текст», «+ Стикер», «+ Фигура»; сло
   // фигура сверху: тянем её из центра вправо-вниз
   const [cx, cy] = await canvasPoint(page, 0.5, 0.5);
   const past = await E(page, () => window.formatboxApp.photo.history.past.length);
+  // сдвиг - в долях картинки, не в px: холст во всё окно (рабочее место, 13.12) крупнее прежнего
+  const [tx, ty] = await canvasPoint(page, 0.6, 0.58);
   await page.mouse.move(cx, cy);
   await page.mouse.down();
-  await page.mouse.move(cx + 40, cy + 30, { steps: 5 });
+  await page.mouse.move(tx, ty, { steps: 5 });
   await page.mouse.up();
   d = await doc(page);
   const shape = d.layers.find((l) => l.kind === 'shape');
