@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1.0 - not released
+## 0.1.0 - 2026-12-13
 
-First version, written in one go in the cloud; waits for Alexey's check on a real computer.
+First public version: converter, video editor and photo editor in one program. Work continues in the next versions.
 
 - 13.12 (П-705, round 2 - "a real video and photo editor"): on a large screen (from 1000 x 600) both editors fill the
   whole window like editing programs - no page scroll; video editor: Media on the left (every opened file as a tile,
