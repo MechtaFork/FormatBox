@@ -4,6 +4,14 @@
 
 First version, written in one go in the cloud; waits for Alexey's check on a real computer.
 
+- 13.12 (П-705, round 2 - "a real video and photo editor"): on a large screen (from 1000 x 600) both editors fill the
+  whole window like editing programs - no page scroll; video editor: Media on the left (every opened file as a tile,
+  Import puts files only there; + / double-click / Enter / drag to the timeline, onto Overlay or audio at the drop point;
+  filter by kind; a check mark on files already used), preview, properties, tracks across the bottom; the border between
+  preview and tracks drags, moves with the arrow keys and is remembered; many tracks scroll inside with their names.
+  Photo editor: view zoom (- / + / percent to fit / 1:1, wheel around the cursor, Ctrl+0, Ctrl+1) and pan with Space +
+  drag or the middle button. Fixed: the new border took the id and tooltip key of the Cut button - laws now forbid
+  duplicate ids on the page and duplicate keys in the label dictionaries.
 - 13.12 (П-705, Alexey's notes of 12.12): the 10 Paint themes instead of the old five (one source - Paint
   `tools/themes/export.mjs formatbox`; MechtaFork dark by default; an old saved theme moves to the closest new one);
   theme picker as cards with a mini FormatBox window in each theme's colors, keyboard arrows, "Theme effects" switch
