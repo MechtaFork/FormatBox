@@ -38,4 +38,19 @@ export default [
   // повторы
   { name: 'ws win: divider takes the Cut button id', file: 'web/app/editor.js', from: '<div class="ed-divider" id="edDivider" role="separator"', to: '<div class="ed-divider" id="edSplit" role="separator"', app, grep: 'id на странице не повторяются' },
   { name: 'ws: duplicate tooltip key', file: 'web/app/i18n-ui.js', from: "  'ed.dividerTip': 'Граница просмотра", to: "  'ed.splitTip': 'Граница просмотра", test: 'tests/core/i18n-keys.test.js' },
+  // «Медиа»
+  { name: 'bin: repeated key shown twice', file: 'web/core/mediabin.js', from: "    if (!m || !m.key || seen.has(m.key)) continue;\n    seen.add(m.key);\n    if (k !== 'all'", to: "    if (!m || !m.key) continue;\n    if (k !== 'all'", test: 'tests/core/mediabin.test.js' },
+  { name: 'bin: uses ignore overlays', file: 'web/core/mediabin.js', from: '...(p?.overlay || []), ...(p?.audio || [])]', to: '...(p?.audio || [])]', test: 'tests/core/mediabin.test.js' },
+  { name: 'bin: search case-sensitive', file: 'web/core/mediabin.js', from: "const norm = (s) => String(s ?? '').toLocaleLowerCase('ru').normalize('NFC').trim();", to: "const norm = (s) => String(s ?? '').trim();", test: 'tests/core/mediabin.test.js' },
+  { name: 'bin: audio drop goes to the main track', file: 'web/core/mediabin.js', from: "  if (kind === 'audio') return { action: 'audio', start: at };", to: '', test: 'tests/core/mediabin.test.js' },
+  { name: 'bin: overlay drop lands at zero', file: 'web/core/mediabin.js', from: "  if (laneKind === 'overlay') return { action: 'overlay', start: at };", to: "  if (laneKind === 'overlay') return { action: 'overlay', start: 0 };", test: 'tests/core/mediabin.test.js' },
+  { name: 'bin: hours lost', file: 'web/core/mediabin.js', from: '  return h ? `${h}:${two(m)}:${two(sec)}` : `${m}:${two(sec)}`;', to: '  return `${m}:${two(sec)}`;', test: 'tests/core/mediabin.test.js' },
+  { name: 'bin win: import goes to the timeline', file: 'web/app/editor.js', from: "  $('#edBinFile').addEventListener('change', (e) => { importToBin([...e.target.files]); e.target.value = ''; });", to: "  $('#edBinFile').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });", app, grep: 'импорт кладёт файлы только' },
+  { name: 'bin win: plus button does nothing', file: 'web/app/editor.js', from: "      add.addEventListener('click', (e) => { e.stopPropagation(); addFromBin(it.key); });", to: '', app, grep: 'импорт кладёт файлы только' },
+  { name: 'bin win: audio by plus lands at zero', file: 'web/app/editor.js', from: 'start: laneKind ? d.start : time, track:', to: 'start: laneKind ? d.start : 0, track:', app, grep: 'импорт кладёт файлы только' },
+  { name: 'bin win: no used mark', file: 'web/app/editor.js', from: "      if (it.uses) { const u = document.createElement('span');", to: "      if (false) { const u = document.createElement('span');", app, grep: 'импорт кладёт файлы только' },
+  { name: 'bin win: tile not refreshed after add', file: 'web/app/editor.js', from: '    renderInspector();\n    renderBin();\n    draw();', to: '    renderInspector();\n    draw();', app, grep: 'импорт кладёт файлы только' },
+  { name: 'bin win: drop ignores the lane', file: 'web/app/editor.js', from: '      if (lane) addFromBin(key, lane.dataset.kind, e.clientX - lane.getBoundingClientRect().left, lane.dataset.tid);', to: '      if (lane) addFromBin(key);', app, grep: 'перетащить на дорожку' },
+  { name: 'bin win: kind filter stuck', file: 'web/app/editor.js', from: "b.addEventListener('click', () => { binKind = b.dataset.kind; renderBin(true); });", to: "b.addEventListener('click', () => { renderBin(true); });", app, grep: 'отбор по виду' },
+  { name: 'bin win: files dropped on the panel go to the timeline', file: 'web/app/editor.js', from: "    e.preventDefault(); e.stopPropagation();\n    importToBin([...e.dataTransfer.files]);", to: '    return;', app, grep: 'отбор по виду' },
 ];

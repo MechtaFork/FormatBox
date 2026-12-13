@@ -244,3 +244,79 @@ test('id на странице не повторяются (13.12: границ�
   });
   expect(dup).toEqual([]);
 });
+
+// ---------- «Медиа» видеоредактора ----------
+const binKeys = (page) => page.evaluate(() => [...document.querySelectorAll('#edBinList .ed-bin-item')].map((e) => e.title));
+const proj = (page) => page.evaluate(() => { const p = window.formatboxApp.editor.project; return { v: p.video.length, o: p.overlay.length, a: p.audio.length, ov: p.overlay.map((x) => x.start), au: p.audio.map((x) => x.start) }; });
+
+test('«Медиа»: импорт кладёт файлы только в «Медиа»; «+», двойной щелчок и Enter - на дорожку; ✓ у файла на дорожке', async ({ page }) => {
+  await editor(page, 1440, 900, []);
+  await expect(page.locator('#edBin')).toBeVisible();
+  await expect(page.locator('#edBinList .ed-bin-empty')).toBeVisible();
+  await page.setInputFiles('#edBinFile', [fixture('clip.mp4'), fixture('photo.jpg'), fixture('tone.wav')]);
+  await expect(page.locator('#edBinList .ed-bin-item')).toHaveCount(3);
+  expect(await binKeys(page)).toEqual(['clip.mp4', 'photo.jpg', 'tone.wav']);
+  await expect(page.locator('#edBinCount')).toHaveText('3');
+  expect(await proj(page)).toMatchObject({ v: 0, o: 0, a: 0 });
+  // «+» у видео - в конец главной дорожки; ✓ появляется
+  const vid = page.locator('#edBinList .ed-bin-item[title="clip.mp4"]');
+  await vid.hover(); await vid.locator('.ed-bin-add').click();
+  expect((await proj(page)).v).toBe(1);
+  await expect(page.locator('#edBinList .ed-bin-item[title="clip.mp4"] .ed-bin-used')).toHaveCount(1);
+  // двойной щелчок по фото - второй клип; Enter по звуку - звук в отметку времени
+  await page.locator('#edBinList .ed-bin-item[title="photo.jpg"]').dblclick();
+  expect((await proj(page)).v).toBe(2);
+  await page.evaluate(() => { window.formatboxApp.editor.time = 1.5; });
+  const t0 = await page.evaluate(() => window.formatboxApp.editor.time);
+  await page.locator('#edBinList .ed-bin-item[title="tone.wav"]').focus();
+  await page.keyboard.press('Enter');
+  const p = await proj(page);
+  expect(p.a).toBe(1);
+  expect(Math.abs(p.au[0] - t0)).toBeLessThan(0.05);
+  // плитки остались в «Медиа»
+  await expect(page.locator('#edBinList .ed-bin-item')).toHaveCount(3);
+});
+
+test('«Медиа»: перетащить на дорожку «поверх» - поверх в точку броска; звук на дорожку звука - в точку броска', async ({ page }) => {
+  await editor(page, 1440, 900, ['scenes.mp4']);
+  await page.locator('.ed-tplus[data-kind="overlay"]').click();
+  await page.setInputFiles('#edBinFile', [fixture('photo.jpg'), fixture('tone.wav')]);
+  await expect(page.locator('#edBinList .ed-bin-item')).toHaveCount(2);
+  const lane = page.locator('#edLanes .ed-lane[data-kind="overlay"]');
+  const lb = await lane.boundingBox();
+  await page.locator('#edBinList .ed-bin-item[title="photo.jpg"]').dragTo(lane, { targetPosition: { x: lb.width * 0.4, y: lb.height / 2 } });
+  await expect.poll(async () => (await proj(page)).o).toBe(1);
+  const want = await page.evaluate((x) => x / window.formatboxApp.editor.pxPerSec(), lb.width * 0.4);
+  expect(Math.abs((await proj(page)).ov[0] - want)).toBeLessThan(0.15);
+  const al = page.locator('#edLanes .ed-lane[data-kind="audio"]').first();
+  const ab = await al.boundingBox();
+  await page.locator('#edBinList .ed-bin-item[title="tone.wav"]').dragTo(al, { targetPosition: { x: ab.width * 0.25, y: ab.height / 2 } });
+  await expect.poll(async () => (await proj(page)).a).toBe(1);
+  const wantA = await page.evaluate((x) => x / window.formatboxApp.editor.pxPerSec(), ab.width * 0.25);
+  expect(Math.abs((await proj(page)).au[0] - wantA)).toBeLessThan(0.15);
+});
+
+test('«Медиа»: отбор по виду, файлы, брошенные на панель, - только в «Медиа»; в маленьком окне панели нет', async ({ page }) => {
+  await editor(page, 1440, 900, []);
+  await page.setInputFiles('#edBinFile', [fixture('clip.mp4'), fixture('photo.jpg'), fixture('tone.wav'), fixture('short.mp4')]);
+  await expect(page.locator('#edBinList .ed-bin-item')).toHaveCount(4);
+  await page.click('#edBinKinds [data-kind="audio"]');
+  expect(await binKeys(page)).toEqual(['tone.wav']);
+  await page.click('#edBinKinds [data-kind="video"]');
+  expect(await binKeys(page)).toEqual(['clip.mp4', 'short.mp4']);
+  await page.click('#edBinKinds [data-kind="image"]');
+  expect(await binKeys(page)).toEqual(['photo.jpg']);
+  await expect(page.locator('#edBinKinds [data-kind="image"]')).toHaveAttribute('aria-selected', 'true');
+  await page.click('#edBinKinds [data-kind="all"]');
+  // бросить файл на саму панель - в «Медиа», не на дорожку
+  await page.evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 36;
+    const b = await new Promise((r) => c.toBlob(r));
+    const dt = new DataTransfer(); dt.items.add(new File([b], 'drop.png', { type: 'image/png' }));
+    document.querySelector('#edBinList').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator('#edBinList .ed-bin-item')).toHaveCount(5);
+  expect((await proj(page)).v).toBe(0);
+  await page.setViewportSize({ width: 900, height: 700 });
+  await expect(page.locator('#edBin')).toBeHidden();
+});

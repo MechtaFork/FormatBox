@@ -33,6 +33,8 @@ const RU = [
   { id: 'editor', title: 'Видеоредактор', text: [
     'Пустой проект начинается с формата кадра: «YouTube, экран» (16:9), «TikTok, Reels, Shorts» (9:16), «Квадрат» (1:1), «Пост в ленту» (4:5) - карточка ставит «Кадр»; рядом «Добавить видео и фото», «Открыть проект» и недавние проекты.',
     'Небольшой монтажный стол: склеить несколько видео и фото, обрезать, наложить музыку и подписи, поставить переходы и получить один MP4.',
+    'На большом экране видеоредактор занимает всё окно, как монтажные программы: слева «Медиа», в середине просмотр, справа свойства, внизу дорожки во всю ширину. Границу между просмотром и дорожками можно тянуть мышью или двигать стрелками (Home - дорожки выше всего, End - ниже, двойной щелчок - как было); высота запоминается. Много дорожек - они прокручиваются внутри, подписи идут вместе с ними.',
+    '«Медиа» - все открытые файлы плитками. «Импорт» (или файлы, брошенные на панель) кладёт файлы только сюда; на дорожку - «+» на плитке, двойной щелчок, Enter или перетащить: на «Поверх» - в точку броска, звук - на дорожку звука в точку броска, видео и фото - в конец главной дорожки. ✓ на плитке - файл уже стоит на дорожках; сверху - отбор: все, видео, фото, звук.',
     { list: [
       '«+ Видео и фото» - клипы встают на дорожку «Видео» друг за другом. Фото по умолчанию идёт 3 секунды. Можно перетащить файлы прямо в редактор.',
       'Порядок клипов - перетаскиванием клипа по дорожке. Края клипа тянутся мышью - так обрезается начало и конец. Точные числа - в «Свойствах» справа: «Начало, с», «Конец, с», у фото - «Длина, с».',
@@ -60,6 +62,7 @@ const RU = [
   ] },
   { id: 'photo', title: 'Фоторедактор', text: [
     'Вкладка «Фоторедактор» (или карточка на стартовом экране): одно фото - кадр, цвет, ретушь, слои - и готовый JPG, PNG или WEBP. Исходник не меняется, готовое - новый файл «имя-photo.jpg».',
+    'Масштаб просмотра - внизу: «−», «+», число процентов (щелчок - вписать в окно) и «1:1» (пиксель в пиксель). Колёсико над фото - крупнее или мельче вокруг курсора (над выбранным слоем - с Ctrl); Ctrl+0 - вписать, Ctrl+1 - 100 %, Ctrl+= и Ctrl+- - шаг. Сдвиг увеличенного фото - пробел + мышь или средняя кнопка; фото само не правится.',
     { list: [
       '«+ Фото» или перетащите фото в окно. Внизу - имя и итоговый размер; «Сбросить всё» возвращает фото как было (Ctrl+Z отменит и это).',
       '«Кадр»: «Пропорция» («Свободная», «Как у фото», 1:1, 4:5, 3:2, 4:3, 16:9, 9:16) - рамка во всё фото; углы, стороны и саму рамку можно тянуть мышью. «Выпрямить, °» поворачивает до 45° без пустых углов. «↺ Повернуть», «↻ Повернуть», «Отразить ↔», «Отразить ↕», «Сбросить кадр».',
@@ -225,6 +228,8 @@ const EN = [
   { id: 'editor', title: 'Video editor', text: [
     'An empty project starts with the frame format: «YouTube, screen» (16:9), «TikTok, Reels, Shorts» (9:16), «Square» (1:1), «Feed post» (4:5) - the card sets «Frame»; next to them «Add videos and photos», «Open project» and recent projects.',
     'A small editing desk: join several videos and photos, trim them, add music and captions, set transitions and get one MP4.',
+    'On a large screen the video editor fills the whole window like an editing program: Media on the left, the preview in the middle, properties on the right, tracks across the bottom. Drag the border between the preview and the tracks, or move it with the arrows (Home - tracks as tall as possible, End - as low, double-click - back); the height is remembered. Many tracks scroll inside, their names move with them.',
+    'Media holds every opened file as a tile. Import (or files dropped on the panel) puts files only here; to the timeline - the + on a tile, double-click, Enter or drag: onto Overlay - at the drop point, audio - onto an audio track at the drop point, video and photos - to the end of the main track. A ✓ on a tile means the file is already on the timeline; the filter on top shows all, video, photos or audio.',
     { list: [
       '«+ Video and photos» - clips line up on the «Video» track one after another. A photo lasts 3 seconds by default. You can also drop files right into the editor.',
       'Clip order - drag a clip along the track. Drag a clip edge to trim its start or end. Exact numbers are in «Properties» on the right: «Start, s», «End, s», for a photo - «Length, s».',
@@ -252,6 +257,7 @@ const EN = [
   ] },
   { id: 'photo', title: 'Photo editor', text: [
     'The Photo editor tab (or its card on the start screen): one photo - crop, color, retouch, layers - and a finished JPG, PNG or WEBP. The original never changes; the result is a new file name-photo.jpg.',
+    'View zoom is at the bottom: «−», «+», the percent (click - fit to the window) and «1:1» (actual pixels). The wheel over the photo zooms around the cursor (over a selected layer - with Ctrl); Ctrl+0 - fit, Ctrl+1 - 100 %, Ctrl+= and Ctrl+- - a step. Pan a zoomed photo with Space + drag or the middle button; the photo itself is not changed.',
     { list: [
       '+ Photo or drop a photo into the window. The name and final size are shown below; Reset all brings the photo back (Ctrl+Z undoes even that).',
       'Crop: Ratio (Free, As the photo, 1:1, 4:5, 3:2, 4:3, 16:9, 9:16) - the frame over the photo; drag its corners, sides or the frame itself. Straighten, ° rotates up to 45° without empty corners. ↺ Rotate, ↻ Rotate, Flip ↔, Flip ↕, Reset crop.',

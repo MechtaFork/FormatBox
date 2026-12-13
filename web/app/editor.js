@@ -22,6 +22,7 @@ import * as RF from '../core/reframe.js';
 import { u2Input, u2Mask, U2_SIZE } from '../core/aiphoto.js';
 import * as HB from '../core/hbar.js';
 import * as SPL from '../core/split.js';
+import * as MB from '../core/mediabin.js';
 import { thumbTimes, peaks, peakSlice, waveHeight, shuttle, keyAction, removeSelection, toggleSelect } from '../core/strip.js';
 import { enhanceAll, enhanceSelect, syncSelect } from './picker.js';
 
@@ -131,6 +132,12 @@ export function createEditor(root, { app, t, toast }) {
 
   root.innerHTML = `
     <div class="ed-top">
+      <aside class="ed-bin surface" id="edBin" aria-labelledby="edBinTitle">
+        <div class="ed-bin-head"><h3 id="edBinTitle"><span data-t="ed.bin"></span> <span class="ed-bin-count" id="edBinCount"></span></h3><button type="button" id="edBinImport" class="primary" data-tt="ed.binImportTip">+ <span data-t="ed.binImport"></span></button></div>
+        <div class="ed-bin-kinds" role="tablist" id="edBinKinds">${MB.KINDS.map((k) => `<button type="button" role="tab" data-kind="${k}" aria-selected="${k === 'all'}"><span data-t="ed.bin.${k}"></span></button>`).join('')}</div>
+        <div class="ed-bin-list" id="edBinList"></div>
+        <input type="file" id="edBinFile" accept="video/*,image/*,audio/*" multiple hidden>
+      </aside>
       <div class="ed-stage surface">
         <div class="ed-fit"><div class="ed-screen"><canvas id="edCanvas" width="1280" height="720"></canvas>
           <div class="ed-empty" id="edEmpty"><b data-t="ed.empty"></b><span class="dim" data-t="ed.emptyHint"></span><div class="ed-fmts" role="group" data-tt="ed.fmtTitle"><button type="button" class="ed-fmt" data-aspect="16:9" aria-pressed="false"><i style="--ar:16/9"></i><b>16:9</b><small data-t="ed.fmt.wide"></small></button><button type="button" class="ed-fmt" data-aspect="9:16" aria-pressed="false"><i style="--ar:9/16"></i><b>9:16</b><small data-t="ed.fmt.tall"></small></button><button type="button" class="ed-fmt" data-aspect="1:1" aria-pressed="false"><i style="--ar:1/1"></i><b>1:1</b><small data-t="ed.fmt.square"></small></button><button type="button" class="ed-fmt" data-aspect="4:5" aria-pressed="false"><i style="--ar:4/5"></i><b>4:5</b><small data-t="ed.fmt.post"></small></button></div><div class="ed-empty-acts"><button type="button" class="primary" id="edAdd2" data-t="ed.addMedia2"></button><button type="button" id="edOpen2" data-t="ed.openProject"></button></div><span class="dim ed-keys-hint" id="edKeysHint" data-t="ed.keysHint"></span><div class="ed-recent" id="edRecent"></div></div></div></div>
@@ -342,6 +349,7 @@ export function createEditor(root, { app, t, toast }) {
         const key = await loadMedia(file, kind);
         media.get(key).path = srcPath;
         maybeProxy(key);
+        binAdd(key);
         if (missing) { p = T.attachSource(p, file.name, key); continue; }
         if (kind === 'audio') p = T.addAudio(p, { src: key, name: file.name, dur: media.get(key).dur, start: 0 });
         else if (overlay) p = K.addOverlay(p, { src: key, name: file.name, kind, dur: media.get(key).dur }, { track: overlayTarget(p), start: time });
@@ -349,6 +357,83 @@ export function createEditor(root, { app, t, toast }) {
       } catch { toast(`${file.name}: ${t('err.unsupported')}`); }
     }
     apply(p);
+  }
+
+  // ---------- «Медиа»: все открытые файлы плитками (core/mediabin.js) ----------
+  const MB_MIME = 'application/x-formatbox-media';
+  const bin = [];               // ключи медиа в порядке импорта
+  let binKind = 'all', binSig = '';
+  const binAdd = (key) => { if (!bin.includes(key)) bin.push(key); };
+  const binMeta = () => bin.filter((k) => media.has(k)).map((k) => { const m = media.get(k); return { key: k, name: m.file?.name || k, kind: m.kind, dur: m.dur }; });
+  // Импорт кладёт файлы только в «Медиа» (как монтажные программы); на дорожку - «+», двойной щелчок или перетаскивание
+  async function importToBin(list) {
+    for (const item of list) {
+      let file = item instanceof File ? item : item.file || item.src?.file;
+      let srcPath = item.path || item.src?.path || null;
+      if (!srcPath && file && app.platform.desktop && window.formatbox?.pathFor) { try { srcPath = window.formatbox.pathFor(file) || null; } catch { srcPath = null; } }
+      if (!file && srcPath) { try { file = new File([await app.platform.read({ src: { path: srcPath } })], item.name); } catch { file = null; } }
+      if (!file) continue;
+      try {
+        const key = await loadMedia(file, kindOfFile(file));
+        media.get(key).path = srcPath;
+        maybeProxy(key);
+        binAdd(key);
+      } catch { toast(`${file.name}: ${t('err.unsupported')}`); }
+    }
+    renderBin(true);
+  }
+  // Файл из «Медиа» на дорожку: laneKind/x/tid - куда бросили (нет - щелчок «+»: видео и фото в конец главной, звук - в отметку)
+  function addFromBin(key, laneKind = null, x = 0, tid = undefined) {
+    const m = media.get(key);
+    if (!m) return;
+    const d = MB.dropTarget(laneKind, x, pxPerSec(), m.kind), name = m.file?.name || key;
+    const p = P();
+    if (d.action === 'audio') apply(T.addAudio(p, { src: key, name, dur: m.dur, start: laneKind ? d.start : time, track: laneKind === 'audio' ? tid : undefined }));
+    else if (d.action === 'overlay') apply(K.addOverlay(p, { src: key, name, kind: m.kind, dur: m.dur }, { track: tid, start: d.start }));
+    else apply(T.addClip(p, { src: key, name, kind: m.kind, dur: m.dur }));
+  }
+  function renderBin(force = false) {
+    const list = $('#edBinList');
+    if (!list) return;
+    const meta = binMeta(), items = MB.binItems(P(), meta, { kind: binKind }), counts = MB.kindCounts(meta);
+    for (const b of root.querySelectorAll('#edBinKinds [data-kind]')) {
+      b.setAttribute('aria-selected', String(b.dataset.kind === binKind));
+      b.title = counts[b.dataset.kind] ? `${t(`ed.bin.${b.dataset.kind}`)}: ${counts[b.dataset.kind]}` : t(`ed.bin.${b.dataset.kind}`);
+    }
+    $('#edBinCount').textContent = counts.all ? String(counts.all) : '';
+    const sig = `${binKind}|${items.map((i) => `${i.key}:${i.uses}`).join(',')}`;
+    if (!force && sig === binSig) return;
+    binSig = sig;
+    list.innerHTML = '';
+    if (!items.length) {
+      const e = document.createElement('div'); e.className = 'ed-bin-empty'; e.textContent = t(meta.length ? 'ed.binNone' : 'ed.binEmpty');
+      list.append(e);
+      return;
+    }
+    for (const it of items) {
+      const m = media.get(it.key);
+      const el = document.createElement('div');
+      el.className = `ed-bin-item ${it.kind}`; el.draggable = true; el.tabIndex = 0; el.dataset.key = it.key;
+      el.setAttribute('role', 'button'); el.title = it.name; el.setAttribute('aria-label', `${it.name}. ${t('ed.binAdd')}`);
+      const th = document.createElement('span'); th.className = 'ed-bin-th';
+      if (it.kind === 'image') { const im = document.createElement('img'); im.src = m.url; im.alt = ''; th.append(im); }
+      else if (it.kind === 'video') {
+        const v = document.createElement('video'); v.muted = true; v.preload = 'metadata'; v.playsInline = true; v.src = m.url;
+        v.addEventListener('loadedmetadata', () => { try { v.currentTime = Math.min(1, (v.duration || 0) / 3); } catch { /* */ } }, { once: true });
+        th.append(v);
+      } else th.innerHTML = '<svg width="34" height="22" viewBox="0 0 34 22" aria-hidden="true"><path d="M1 11h2M5 7v8M9 3v16M13 6v10M17 1v20M21 5v12M25 8v6M29 4v14M33 10v2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+      if (it.kind !== 'image') { const d = document.createElement('span'); d.className = 'ed-bin-dur'; d.textContent = MB.fmtDur(it.dur); th.append(d); }
+      if (it.uses) { const u = document.createElement('span'); u.className = 'ed-bin-used'; u.textContent = '✓'; u.title = t('ed.binUsed', { n: it.uses }); th.append(u); }
+      const add = document.createElement('button'); add.type = 'button'; add.className = 'ed-bin-add icon'; add.textContent = '+'; add.title = t('ed.binAdd'); add.setAttribute('aria-label', add.title); add.tabIndex = -1;
+      add.addEventListener('click', (e) => { e.stopPropagation(); addFromBin(it.key); });
+      th.append(add);
+      const nm = document.createElement('span'); nm.className = 'ed-bin-name'; nm.textContent = it.name;
+      el.append(th, nm);
+      el.addEventListener('dblclick', () => addFromBin(it.key));
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); addFromBin(it.key); } });
+      el.addEventListener('dragstart', (e) => { e.dataTransfer.setData(MB_MIME, it.key); e.dataTransfer.effectAllowed = 'copy'; });
+      list.append(el);
+    }
   }
 
   // Имя на дорожке и в свойствах: у стикера - его название (у смайла - сам смайл), не имя файла
@@ -1805,6 +1890,7 @@ export function createEditor(root, { app, t, toast }) {
     $('#edAi').setAttribute('aria-pressed', String(aiShown()));
     renderTimeline();
     renderInspector();
+    renderBin();
     draw();
   }
 
@@ -2440,7 +2526,41 @@ export function createEditor(root, { app, t, toast }) {
   wireHbar();
   wireSplit();
   root.addEventListener('dragover', (e) => e.preventDefault());
-  root.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); if (e.dataTransfer?.files?.length) addFiles([...e.dataTransfer.files]); });
+  root.addEventListener('drop', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    for (const l of root.querySelectorAll('.ed-lane.drop')) l.classList.remove('drop');
+    const key = e.dataTransfer?.getData(MB_MIME);
+    if (key) {
+      const lane = e.target.closest?.('.ed-lane');
+      if (lane) addFromBin(key, lane.dataset.kind, e.clientX - lane.getBoundingClientRect().left, lane.dataset.tid);
+      else if (e.target.closest?.('.ed-timeline, .ed-stage')) addFromBin(key);
+      return;
+    }
+    if (e.dataTransfer?.files?.length) addFiles([...e.dataTransfer.files]);
+  });
+  // перетаскивание из «Медиа»: дорожка под курсором подсвечена
+  root.addEventListener('dragover', (e) => {
+    if (!e.dataTransfer?.types?.includes(MB_MIME)) return;
+    const lane = e.target.closest?.('.ed-lane');
+    for (const l of root.querySelectorAll('.ed-lane.drop')) if (l !== lane) l.classList.remove('drop');
+    lane?.classList.add('drop');
+  });
+  root.addEventListener('dragend', () => { for (const l of root.querySelectorAll('.ed-lane.drop')) l.classList.remove('drop'); });
+  // «Медиа»: импорт, отбор по виду, файлы, брошенные на саму панель, - только в «Медиа»
+  $('#edBinImport').addEventListener('click', () => {
+    if (app.platform.desktop && window.formatbox?.pickFiles) { window.formatbox.pickFiles().then((fs) => { if (fs.length) importToBin(fs); }); return; }
+    $('#edBinFile').click();
+  });
+  $('#edBinFile').addEventListener('change', (e) => { importToBin([...e.target.files]); e.target.value = ''; });
+  for (const b of root.querySelectorAll('#edBinKinds [data-kind]')) b.addEventListener('click', () => { binKind = b.dataset.kind; renderBin(true); });
+  $('#edBin').addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); $('#edBin').classList.add('drop'); } });
+  $('#edBin').addEventListener('dragleave', (e) => { if (!$('#edBin').contains(e.relatedTarget)) $('#edBin').classList.remove('drop'); });
+  $('#edBin').addEventListener('drop', (e) => {
+    $('#edBin').classList.remove('drop');
+    if (!e.dataTransfer?.files?.length) return;
+    e.preventDefault(); e.stopPropagation();
+    importToBin([...e.dataTransfer.files]);
+  });
   // Клавиши - одна таблица в ядре (core/strip.js KEYS, она же в справке); здесь только что делает каждое действие
   const ACTIONS = {
     play: () => setPlaying(!playingNow()),
@@ -2469,6 +2589,7 @@ export function createEditor(root, { app, t, toast }) {
     for (const el of root.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
     for (const el of root.querySelectorAll('[data-tt]')) { el.title = t(el.dataset.tt); el.setAttribute('aria-label', el.title); }
     setRate(rate);
+    binSig = '';
     render();
   }
 
@@ -2484,6 +2605,8 @@ export function createEditor(root, { app, t, toast }) {
     get project() { return P(); },
     get history() { return h; },
     get time() { return time; },
+    get bin() { return binMeta(); },
+    importToBin,
     set time(v) { seek(v); },
     select: (track, id, add = false) => { sels = toggleSelect(sels, { track, id }, add); render(); },
     get selection() { return sels.map((s) => ({ ...s })); },
