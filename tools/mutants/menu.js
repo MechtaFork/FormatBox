@@ -23,7 +23,7 @@ export default [
   { name: 'menu: machine under the card', file: 'web/app/menu.js', from: '    const top = (card ? card.bottom : h * 0.55) + calm;', to: '    const top = (card ? card.bottom : h * 0.55) + calm - 214;', app, grep: 'меню читается над живым фоном: brand-dark, 1920' },
   { name: 'menu: drawing never stops', file: 'web/app/main.js', from: '  app.menu.stop();', to: '', app, grep: 'лента живая' },
   { name: 'menu: belt is frozen', file: 'web/app/menu.js', from: '    if (manual || reduced || scene.running) return;', to: '    return;', app, grep: 'лента живая' },
-  { name: 'menu: dim text on the card', file: 'web/app.css', from: '.menu-card .dim { color: var(--text); }', to: '', app, grep: 'читаются: тема cotton' },
+  { name: 'menu: dim text on the card', file: 'web/app.css', from: '.menu-card .dim { color: var(--text); }', to: '', app, grep: 'стартовый экран и справка читаются' },   // все 10 тем: в одной cotton --text-dim сам читается
   { name: 'help: no F1', file: 'web/app/main.js', from: "    if (e.key === 'F1') { e.preventDefault(); openHelp(); return; }", to: '', app, grep: 'справка: из меню' },
   { name: 'help: a panel field is not named', file: 'web/core/help.js', from: ' (поле «Проценты»)', to: '', app, grep: 'каждое поле панели' },
   // 11.12: системных списков на виду нет с 18.11 (свои кнопки .dd-btn/.fmt-btn) - ломаем воздух у своей галочки

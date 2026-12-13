@@ -111,6 +111,8 @@ test('много дорожек: прокрутка внутри дорожек,
   await expect.poll(() => vs.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeGreaterThan(40);
   const hb0 = await box(page, '#edHbar');
   // колёсиком над подписями: дорожки прокручиваются сами (r6: scrollTop из кода двигал и overflow: hidden)
+  // щелчки по «+» уже прокрутили дорожки (Playwright подводит кнопку к глазам и через overflow: hidden) - с нуля
+  await vs.evaluate((e) => { e.scrollTop = 0; });
   const lb = await box(page, '#edLabels');
   await page.mouse.move(lb.x + lb.w / 2, Math.max(lb.y, (await box(page, '#edVscroll')).y) + 20);
   await page.mouse.wheel(0, 3000);
